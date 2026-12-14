@@ -327,7 +327,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -516,7 +516,19 @@ document.addEventListener('input', (ev) => {
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files); });
 
+// Dentro de uma moldura (ex.: pré-visualização de um link noutra app) a barra fixa de baixo pode ficar fora do ecrã:
+// nesse caso põe os separadores no topo e oferece abrir em ecrã inteiro.
+function embedCheck() {
+  let framed = false; try { framed = window.self !== window.top; } catch { framed = true; }
+  const short = () => innerHeight > screen.height * 1.3;
+  if (framed || short()) {
+    document.body.classList.add('embedded');
+    $('header.top').after($('#tabs'));
+    if (!$('#openfull')) $('#tabs').insertAdjacentHTML('afterend', `<a id="openfull" class="banner" href="${location.href.split('#')[0]}" target="_blank" rel="noopener"><span>A app está dentro de outra janela. <b>Toque aqui para abrir em ecrã inteiro</b> (e depois Partilhar › Adicionar ao ecrã principal).</span></a>`);
+  }
+}
 (async function init() {
+  embedCheck();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   await M.load(); applyTheme(); render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
