@@ -30,6 +30,11 @@ function applyTheme() {
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0c1320' : '#f4f6fa'));
+  const ic = { light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    dark: '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    system: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>' };
+  const b = document.getElementById('themebtn');
+  if (b) b.innerHTML = `${ic[t]}${{ light: 'Claro', dark: 'Escuro', system: 'Sistema' }[t]}`;
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
@@ -197,7 +202,7 @@ function manualForm(rec) {
 
 // ------------------------------------------------------------------ MAPA
 async function viewMapa() {
-  if (!M.hasData()) return emptyState();
+  if (!M.hasData()) return `<section class="card empty"><h2>Mapa de rotas</h2><p>O mapa aparece aqui depois de importar os seus voos (ou experimente com os dados de demonstração).</p><div class="btns" style="justify-content:center"><button class="btn primary" data-act="import">Importar ficheiros</button><button class="btn" data-act="demo">Demonstração</button></div></section>`;
   await loadGeo();
   const p = period(); const st = M.flightStats(p);
   const routes = [...st.routes.values()].sort((a, b) => b.n - a.n);
@@ -286,7 +291,8 @@ async function viewMais() {
   const codeMap = Object.entries(st.codeMap || {}).map(([k, v]) => `${k}=${v}`).join('\n');
   const roleRules = Object.entries(st.roleRules || {}).map(([k, v]) => `${k}=${v}`).join('\n');
   const typeMap = Object.entries(st.typeMap || {}).map(([k, v]) => `${k}=${v}`).join('\n');
-  return `${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS), Escalas (iCal ou XLS), template APPLA (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
+  return `${card('Tema', `<div class="themes">${[['light', 'Claro'], ['dark', 'Escuro'], ['system', 'Sistema']].map(([k, l]) => `<button class="${st.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${l}</button>`).join('')}</div><p class="note">Também pode trocar no botão do canto superior direito.</p>`)}
+  ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS), Escalas (iCal ou XLS), template APPLA (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
     <button class="btn primary block" data-act="import">Escolher ficheiros</button>
     ${S.imports.length ? `<h3>Histórico de importações</h3>${expandable('imp', S.imports.map((x) => `<li class="row"><span></span><span>${esc(x.kind)} <small>${esc(x.file)} · ${dmy(x.from)}–${dmy(x.to)}</small></span><span class="v small">${dm(x.at.slice(0, 10))}</span></li>`), 5)}` : ''}`)}
   ${card('Caderneta ANAC (EASA FCL.050)', `<div class="kv"><span>Registos (voos + FSTD)</span><span>${tot.n}</span><span>Páginas</span><span>${tot.pages} de 50</span>
@@ -305,8 +311,7 @@ async function viewMais() {
     <div class="btns"><button class="btn primary" data-act="backup">Exportar cópia</button><button class="btn" data-act="restore">Importar cópia</button></div>
     <p class="note">Última cópia exportada: ${lb ? dmy(lb.slice(0, 10)) : 'nunca'}. Guarde-a num sítio privado (iCloud, Google Drive, e-mail para si). Não a ponha no GitHub.</p>`)}
   ${card('Exportar estatísticas', `<p class="small">Excel com todos os voos (com observações, tags e ✓), escala e estatísticas por período.</p><button class="btn block" data-act="statsxlsx">Exportar Excel</button>`)}
-  ${card('Definições', `<h3>Tema</h3><div class="themes">${[['light', 'Claro'], ['dark', 'Escuro'], ['system', 'Sistema']].map(([k, l]) => `<button class="${st.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${l}</button>`).join('')}</div>
-    <h3>Piloto</h3><label class="f">Nome<input data-set="name" value="${esc(st.name)}"></label><label class="f">N.º da licença<input data-set="licence" value="${esc(st.licence)}" placeholder="PT.FCL.…"></label>
+  ${card('Definições', `<h3>Piloto</h3><label class="f">Nome<input data-set="name" value="${esc(st.name)}"></label><label class="f">N.º da licença<input data-set="licence" value="${esc(st.licence)}" placeholder="PT.FCL.…"></label>
     <label class="f">Morada (General Data)<input data-set="address" value="${esc(st.address)}"></label><label class="f">N.º da caderneta digital<input data-set="logbookNo" type="number" min="1" value="${esc(st.logbookNo)}"></label>
     <h3>Escala</h3><div class="grid2"><label class="f">Férias por ano (dias)<input data-set="leaveTotal" type="number" min="0" value="${esc(st.leaveTotal)}"></label><label class="f">Limite de assistências/ano<input data-set="standbyLimit" type="number" min="0" value="${esc(st.standbyLimit)}"></label></div>
     <label class="f">Bases (para saber onde foi o simulador)<input data-set="homeBases" value="${esc(st.homeBases)}"></label>
@@ -322,7 +327,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -430,6 +435,11 @@ document.addEventListener('click', async (ev) => {
     case 'demo': await M.restore({ app: M.BACKUP_APP, data: demoState() }, 'replace'); render(); toast('Dados de demonstração carregados'); break;
     case 'cleardemo': if (confirm('Apagar os dados de demonstração?')) { const tpl = await db.get('template'); const th = S.settings.theme; await M.wipe(); if (tpl) await db.set('template', tpl); S.settings.theme = th; await M.save('settings'); render(); } break;
     case 'wipe': if (confirm('Apagar TODOS os dados deste dispositivo? Esta acção não se pode desfazer.') && confirm('Tem uma cópia de segurança? Confirmar apagar tudo.')) { await M.wipe(); applyTheme(); render(); toast('Dados apagados'); } break;
+    case 'cycletheme': {
+      const order = ['system', 'light', 'dark']; const nx = order[(order.indexOf(S.settings.theme || 'system') + 1) % 3];
+      S.settings.theme = nx; S.settings._t = M.stamp(); await M.save('settings'); applyTheme(); if (location.hash === '#mais') rerender();
+      toast(`Tema: ${{ light: 'claro', dark: 'escuro', system: 'igual ao sistema' }[nx]}`, 1500); break;
+    }
     case 'theme': S.settings.theme = id; S.settings._t = M.stamp(); await M.save('settings'); applyTheme(); rerender(); break;
     case 'backup': {
       const { blob, name } = await IO.makeBackup(UI.bktpl);
