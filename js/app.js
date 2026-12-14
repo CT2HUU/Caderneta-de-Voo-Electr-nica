@@ -38,7 +38,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
-const period = () => M.periods().find((p) => p.id === UI.period) || M.periods()[3];
+const period = () => M.periods().find((p) => p.id === UI.period) || M.periods().find((x) => x.id === '12m');
 const periodChips = () => `<div class="chips">${M.periods().map((p) => `<button class="chip ${p.id === UI.period ? 'on' : ''}" data-act="period" data-id="${p.id}">${p.label}</button>`).join('')}</div>`;
 const card = (title, body, extra = '') => `<section class="card"><h2>${title}<span class="sp"></span>${extra}</h2>${body}</section>`;
 const kpi = (v, l) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
@@ -267,7 +267,7 @@ function escForm() {
   return card('Formação (horas feitas)', `<div class="scroll-x"><table class="t"><tr><th></th>${ps.map((p) => `<th>${p.label}</th>`).join('')}</tr>
     ${rows.map((l, k) => `<tr><td>${l}</td>${data.map((d) => `<td>${hm(d[k].mins)}</td>`).join('')}</tr>`).join('')}</table></div>
     <p class="note">Horas calculadas pelos eventos da escala (eLearning, Ground Training, RIF). O planeado não conta.</p>`)
-    + card('Últimas', `<div class="kv">${data[5].map((d) => `<span>${d.label}</span><span>${d.last ? dmy(d.last) : '—'}</span>`).join('')}</div>`);
+    + card('Últimas', `<div class="kv">${data[data.length - 1].map((d) => `<span>${d.label}</span><span>${d.last ? dmy(d.last) : '—'}</span>`).join('')}</div>`);
 }
 function escPlan() {
   const pl = M.planned();
@@ -327,7 +327,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();

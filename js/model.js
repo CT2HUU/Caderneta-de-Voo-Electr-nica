@@ -55,6 +55,7 @@ export const minsBetween = (a, b) => Math.max(0, (new Date(b + ':00Z') - new Dat
 export function periods() {
   const r = ref(), y = r.slice(0, 4);
   return [
+    { id: '30d', label: '30 dias', from: addDays(r, -30) },
     { id: '90d', label: '90 dias', from: addDays(r, -90) },
     { id: '6m', label: '6 meses', from: addMonths(r, -6) },
     { id: 'ytd', label: 'Este ano', from: `${+y - 1}-12-31` },
