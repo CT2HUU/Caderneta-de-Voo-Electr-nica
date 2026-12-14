@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   codeMap: { ISTOP: 'Outro' },
   yyIsRequest: false, // serviços YY… contam como "a pedido das escalas"?
   picSelf: true, anacRemarks: true, homeBases: 'LIS, OPO',
+  watchAirports: 'FNC', watchMonths: 6, // aeroportos com qualificação/recência própria (ex.: Funchal)
   _t: 0,
 };
 export const CATEGORIES = ['Serviço de voo', 'Simulador', 'Formação', 'Reunião de instrutores', 'Posicionamento', 'Assistência', 'Férias', 'Folga', 'Exame médico', 'Outro'];
@@ -194,6 +195,26 @@ export function recency90() {
   // data em que a recência caduca: 90 dias depois da 3.ª aterragem mais recente
   const ldgDates = []; for (const i of [...f].reverse()) for (let k = 0; k < i.ldgD + i.ldgN; k++) ldgDates.push(i.date);
   return { to: sum(f, 'toD') + sum(f, 'toN'), ldg: sum(f, 'ldgD') + sum(f, 'ldgN'), until: ldgDates[2] ? addDays(ldgDates[2], 90) : '' };
+}
+
+// ---------- aeroportos vigiados (ex.: FNC nos últimos 6 meses) ----------
+export function watchedAirports() {
+  const R = ref(); const months = +S.settings.watchMonths || 6; const from = addMonths(R, -months);
+  const codes = (S.settings.watchAirports || '').toUpperCase().split(/[\s,;]+/).filter(Boolean);
+  const { items } = derived();
+  return codes.map((c) => {
+    const f = items.filter((i) => i.isFlight && i.date <= R && (i.dep === c || i.arr === c));
+    const win = f.filter((i) => i.date > from);
+    const arr = win.filter((i) => i.arr === c), dep = win.filter((i) => i.dep === c);
+    const ldg = arr.reduce((s, i) => s + (i.kind === 'FLT' ? i.ldgD + i.ldgN : 0), 0);
+    const to = dep.reduce((s, i) => s + (i.kind === 'FLT' ? i.toD + i.toN : 0), 0);
+    const lastLdg = [...f].reverse().find((i) => i.arr === c && i.kind === 'FLT' && i.ldgD + i.ldgN > 0);
+    const lastTo = [...f].reverse().find((i) => i.dep === c && i.kind === 'FLT' && i.toD + i.toN > 0);
+    const last = f[f.length - 1];
+    const lastOp = [lastLdg?.date, lastTo?.date].filter(Boolean).sort().pop() || '';
+    return { code: c, months, arrivals: arr.length, departures: dep.length, ldg, to, lastLdg: lastLdg?.date || '', lastTo: lastTo?.date || '',
+      last: last?.date || '', until: lastOp ? addMonths(lastOp, months) : '', escOnly: win.filter((i) => i.kind === 'ESC').length };
+  });
 }
 
 // ---------- últimas vezes ----------

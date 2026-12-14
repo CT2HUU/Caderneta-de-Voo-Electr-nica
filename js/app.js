@@ -74,6 +74,7 @@ function viewResumo() {
     <span>Voos em feriado</span><span>${st.holidays.length}</span><span>Em folga · em férias · a pedido</span><span>${st.flags.folga} · ${st.flags.ferias} · ${st.flags.pedido}</span></div>`)}
   ${card('Recência (90 dias)', `<div class="kv"><span>Descolagens</span><span class="${rc.to >= 3 ? 'ok' : 'bad'}">${rc.to}</span><span>Aterragens</span><span class="${rc.ldg >= 3 ? 'ok' : 'bad'}">${rc.ldg}</span>
     <span>3 aterragens válidas até</span><span>${rc.until ? dmy(rc.until) : '—'}</span></div><p class="note">FCL.060(b): 3 descolagens e 3 aterragens nos últimos 90 dias (não contabiliza simulador).</p>`)}
+  ${watchHTML()}
   ${card('Voo mais longo e mais curto', `<div class="kv" style="grid-template-columns:auto 1fr"><span>Mais longo</span><span>${fl(st.longest)}</span><span>Mais curto</span><span>${fl(st.shortest)}</span></div>`)}
   ${card(`Aeroportos <span class="muted small">${st.ops.size}</span>`, ap.length ? expandable('ap', ap, 10) : '<p class="muted">Sem voos neste período.</p>')}
   ${card(`Aviões <span class="muted small">${st.regs.size} matrículas</span>`, (regs.length ? expandable('regs', regs, 8) : '<p class="muted">—</p>') + (models.length ? `<h3>Modelos</h3><ul class="list">${models.join('')}</ul>` : ''))}
@@ -84,6 +85,15 @@ function viewResumo() {
   ${card('Últimas vezes', `<table class="t"><tr><th></th><th>Última</th><th>Ano</th><th>Total</th></tr>${lt.map((x) => `<tr><td>${x.label}${x.detail ? `<br><small class="muted">${esc(x.detail)}</small>` : ''}</td><td>${x.date ? dm(x.date) : '—'}</td><td>${x.year}</td><td>${x.all}</td></tr>`).join('')}</table>`)}`;
 }
 
+function watchHTML() {
+  return M.watchedAirports().map((w) => {
+    const A = airport(w.code);
+    return card(`${w.code} <span class="muted small">${esc(A?.c || '')} · últimos ${w.months} meses</span>`, `<div class="kpis">${kpi(w.ldg, 'aterragens feitas')}${kpi(w.to, 'descolagens feitas')}${kpi(w.arrivals, 'chegadas (voos)')}${kpi(w.departures, 'partidas (voos)')}</div>
+      <div class="kv" style="margin-top:10px"><span>Última aterragem</span><span>${w.lastLdg ? dmy(w.lastLdg) : '—'}</span><span>Última descolagem</span><span>${w.lastTo ? dmy(w.lastTo) : '—'}</span>
+      <span>Último voo de/para ${w.code}</span><span>${w.last ? dmy(w.last) : '—'}</span><span>${w.months} meses após a última operação</span><span class="${w.until && w.until < M.ref() ? 'bad' : 'ok'}">${w.until ? dmy(w.until) : '—'}</span></div>
+      <p class="note">Aterragens/descolagens feitas = as registadas na caderneta como suas (não conta quando foi PM).${w.escOnly ? ` ${w.escOnly} voo(s) só da escala contam como chegada/partida mas sem aterragem.` : ''} Aeroportos e meses editáveis em Mais › Definições.</p>`);
+  }).join('');
+}
 function banner() {
   if (S.meta?.demo) return `<div class="banner"><span>Está a ver <b>dados de demonstração</b> (inventados).</span><button class="btn" data-act="cleardemo">Apagar</button></div>`;
   const lb = S.meta?.lastBackup; const days = lb ? M.daysBetween(lb.slice(0, 10), M.todayISO()) : null;
@@ -314,6 +324,7 @@ async function viewMais() {
   ${card('Definições', `<h3>Piloto</h3><label class="f">Nome<input data-set="name" value="${esc(st.name)}"></label><label class="f">N.º da licença<input data-set="licence" value="${esc(st.licence)}" placeholder="PT.FCL.…"></label>
     <label class="f">Morada (General Data)<input data-set="address" value="${esc(st.address)}"></label><label class="f">N.º da caderneta digital<input data-set="logbookNo" type="number" min="1" value="${esc(st.logbookNo)}"></label>
     <h3>Escala</h3><div class="grid2"><label class="f">Férias por ano (dias)<input data-set="leaveTotal" type="number" min="0" value="${esc(st.leaveTotal)}"></label><label class="f">Limite de assistências/ano<input data-set="standbyLimit" type="number" min="0" value="${esc(st.standbyLimit)}"></label></div>
+    <div class="grid2"><label class="f">Aeroportos a vigiar (ex.: FNC)<input data-set="watchAirports" value="${esc(st.watchAirports)}"></label><label class="f">Janela (meses)<input data-set="watchMonths" type="number" min="1" value="${esc(st.watchMonths)}"></label></div>
     <label class="f">Bases (para saber onde foi o simulador)<input data-set="homeBases" value="${esc(st.homeBases)}"></label>
     <label class="f">Códigos da escala → categoria <small>(um por linha, CÓDIGO=Categoria; * no fim = prefixo. Categorias: ${M.CATEGORIES.join(', ')})</small><textarea data-map="codeMap" rows="4">${esc(codeMap)}</textarea></label>
     <label class="check"><input type="checkbox" data-set="yyIsRequest" ${st.yyIsRequest ? 'checked' : ''}><span>Serviços YY… são “a pedido das escalas” <small>(por confirmar)</small></span></label>
@@ -327,7 +338,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.0.4';
+const VERSION = '1.0.5';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -498,7 +509,7 @@ document.addEventListener('change', async (ev) => {
     if (t.type === 'number') v = +v || 0;
     if (k === 'tags') v = [...new Set(v.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean))];
     S.settings[k] = v; S.settings._t = M.stamp(); await M.save('settings'); toast('Definição guardada', 1500);
-    if (['refDate', 'tags'].includes(k)) rerender();
+    if (['refDate', 'tags', 'watchAirports', 'watchMonths'].includes(k)) rerender();
     return;
   }
   if (t.dataset.map) {
@@ -531,6 +542,7 @@ function embedCheck() {
   embedCheck();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   await M.load(); applyTheme(); render();
+  loadGeo().then(() => rerender()).catch(() => {}); // nomes dos aeroportos no Resumo
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 window.__app = { M, S, render }; // para testes
