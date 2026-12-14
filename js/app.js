@@ -327,7 +327,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.0.3';
+const VERSION = '1.0.4';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
