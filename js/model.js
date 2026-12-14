@@ -63,7 +63,7 @@ export function periods() {
     { id: '12m', label: '12 meses', from: addMonths(r, -12) },
     { id: '3a', label: '3 anos', from: addMonths(r, -36) },
     { id: 'all', label: 'Sempre', from: '0000-00-00' },
-  ].map((p) => ({ ...p, to: r }));
+  ].map((p) => ({ ...p, to: r })).concat([{ id: 'plan', label: 'Planeado', from: r, to: '9999-12-31', planned: true }]);
 }
 export const inP = (d, p) => d > p.from && d <= p.to;
 
@@ -85,6 +85,28 @@ export function holidays(y) {
   const m = new Map(hs.sort()); HCACHE.set(y, m); return m;
 }
 export const holidayName = (iso) => (iso ? holidays(+iso.slice(0, 4)).get(iso) || '' : '');
+
+// fuso horário de cada aeroporto (dado pelo módulo do mapa) para estimar horas programadas da escala
+let tzOf = () => null;
+export const setTzLookup = (f) => { tzOf = f; invalidate(); };
+function localToUTC(date, time, tz) {
+  const guess = Date.parse(`${date}T${time}:00Z`);
+  if (!tz) return guess;
+  try {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      .formatToParts(new Date(guess)).map((x) => [x.type, x.value]));
+    const shown = Date.parse(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:00Z`);
+    return guess - (shown - guess);
+  } catch { return guess; }
+}
+/** Duração programada (min) de uma perna da escala, com horas locais de partida e chegada. */
+export function schedMins(l) {
+  if (!l.dep_t || !l.arr_t) return 0;
+  const a = localToUTC(l.date, l.dep_t, tzOf(l.dep)); let b = localToUTC(l.date, l.arr_t, tzOf(l.arr));
+  let n = 0; while (b <= a && n++ < 2) b += 864e5;
+  const m = Math.round((b - a) / 60000);
+  return m > 0 && m < 20 * 60 ? m : 0;
+}
 
 export const regFmt = (r) => { r = (r || '').trim().toUpperCase(); return !r || r.includes('-') || r.length < 3 ? r : r.slice(0, 2) + '-' + r.slice(2); };
 export function codeCategory(code, fallback) {
@@ -131,9 +153,9 @@ export function derived() {
   const regModel = Object.fromEntries(items.filter((i) => i.kind === 'FLT').map((i) => [i.reg, i.model]));
   // voos da escala só fora do período coberto pela caderneta e só se já aconteceram (feito, não planeado)
   for (const l of legs) {
-    if (l.self_dhc || !l.date || l.date > R || (l.date >= lo && l.date <= hi)) continue;
+    if (l.self_dhc || !l.date || (l.date >= lo && l.date <= hi)) continue; // futuros ficam como planeado (done = false)
     const key = `E|${l.date}|${l.flight}|${l.dep}`;
-    items.push({ key, kind: 'ESC', date: l.date, dep: l.dep, arr: l.arr, depT: l.dep_t, arrT: l.arr_t, reg: regFmt(l.reg), model: regModel[regFmt(l.reg)] || '',
+    items.push({ key, kind: 'ESC', sched: schedMins(l), date: l.date, dep: l.dep, arr: l.arr, depT: l.dep_t, arrT: l.arr_t, reg: regFmt(l.reg), model: regModel[regFmt(l.reg)] || '',
       obs: 'Da escala (horas locais programadas, sem caderneta)', edit: S.edits[key] || {}, holiday: holidayName(l.date), off: offDays.get(l.date) || '', ...crewOf(l) });
   }
   items.sort((a, b) => (a.date + (a.depT || '')).localeCompare(b.date + (b.depT || '')));
@@ -159,7 +181,8 @@ const sum = (arr, k) => arr.reduce((s, i) => s + (i[k] || 0), 0);
 export function flightStats(p) {
   const { items } = derived();
   const f = items.filter((i) => i.isFlight && inP(i.date, p));
-  const flt = f.filter((i) => i.kind === 'FLT');
+  // no planeado só há escala: usa as horas programadas (estimadas) como tempo de voo
+  const flt = p.planned ? f.map((i) => ({ ...i, total: i.sched || 0 })) : f.filter((i) => i.kind === 'FLT');
   const fstd = items.filter((i) => i.kind === 'FSTD' && inP(i.date, p));
   const byTotal = flt.filter((i) => i.total > 0).sort((a, b) => a.total - b.total || a.date.localeCompare(b.date));
   const ops = new Map(), routes = new Map(), regs = new Map(), models = new Map();
@@ -257,7 +280,7 @@ export function crewRanking(p) {
   const R = ref(); const groups = { Pilotos: new Map(), 'Chefes de cabine': new Map(), Cabine: new Map() };
   const g = { CPT: 'Pilotos', OPT: 'Pilotos', CCB: 'Chefes de cabine', SCB: 'Chefes de cabine', CAB: 'Cabine' };
   for (const l of S.roster.legs) {
-    if (l.self_dhc || !l.date || l.date > R || !inP(l.date, p)) continue; // DHC não conta; planeado não conta
+    if (l.self_dhc || !l.date || (!p.planned && l.date > R) || !inP(l.date, p)) continue; // DHC não conta; planeado só no filtro Planeado
     for (const c of l.crew) {
       if (c.dhc || !g[c.role]) continue;
       const m = groups[g[c.role]]; const o = m.get(c.id) || { name: c.name, role: c.role, n: 0, last: '' }; o.n++; if (l.date > o.last) o.last = l.date; m.set(c.id, o);
@@ -318,7 +341,7 @@ export const TRAINING = [['eLearning', (a) => /elearning/i.test(a.code)], ['Grou
 export function trainingHours(p) {
   const { acts } = derived();
   return TRAINING.map(([label, fn]) => {
-    const m = acts.filter((a) => a.done && fn(a) && inP(a.date, p));
+    const m = acts.filter((a) => (p.planned ? !a.done : a.done) && fn(a) && inP(a.date, p));
     return { label, mins: m.reduce((s, a) => s + a.mins, 0), n: m.length, last: m.length ? m[m.length - 1].date : '' };
   });
 }
@@ -355,11 +378,17 @@ export function simSessions() {
   return { sess, blocks: blocks.reverse() };
 }
 export function simSummary(p) {
-  const s = simSessions().sess.filter((x) => x.done && inP(x.date, p));
+  const s = simSessions().sess.filter((x) => (p.planned ? !x.done : x.done) && inP(x.date, p));
   return [...ROLES, ''].map((r) => ({ role: r || 'Por classificar', n: s.filter((x) => x.role === r).length, mins: s.filter((x) => x.role === r).reduce((t, x) => t + x.mins, 0) }));
 }
 
 // ---------- planeado e feriados ----------
+export function plannedSummary() {
+  const { acts } = derived(); const fut = acts.filter((a) => !a.done);
+  const c = (cat) => fut.filter((a) => a.category === cat).length;
+  return { duties: c('Serviço de voo'), leave: c('Férias'), off: c('Folga'), standby: c('Assistência'), sim: c('Simulador'), training: c('Formação') + c('Reunião de instrutores'), medical: c('Exame médico'),
+    until: fut.length ? fut[fut.length - 1].date : '' };
+}
 export function planned() {
   const { acts } = derived();
   return acts.filter((a) => !a.done && a.category !== 'Folga').map((a) => {
@@ -427,7 +456,7 @@ export async function restore(bk, mode = 'merge') {
     S.imports = unionBy(S.imports, d.imports, (m) => m.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
     if ((d.settings?._t || 0) > (S.settings._t || 0)) S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings };
   }
-  S.meta = { ...S.meta, demo: !!d.meta?.demo && mode === 'replace' };
+  S.meta = { ...S.meta, demo: !!d.meta?.demo && mode === 'replace', lastBackup: [S.meta?.lastBackup || '', d.meta?.lastBackup || '', bk.exported || ''].sort().pop() };
   await save();
   return { records: S.logbook.records.length, acts: S.roster.acts.length, edits: Object.keys(S.edits).length };
 }

@@ -4,7 +4,7 @@ import { S, hm, dmy, dm } from './model.js';
 import * as IO from './io.js';
 import * as A from './anac.js';
 import * as db from './db.js';
-import { loadGeo, drawMap, airport } from './map.js';
+import { loadGeo, drawMap, airport, tzOf } from './map.js';
 import { demoState } from './demo.js';
 import { recordKey } from './parse.js';
 
@@ -51,6 +51,7 @@ const expandable = (id, rows, n = 10) => {
 function viewResumo() {
   if (!M.hasData()) return emptyState();
   const p = period(); const st = M.flightStats(p); const rc = M.recency90();
+  if (p.planned) return viewPlaneado(p, st);
   const maxOps = Math.max(1, ...[...st.ops.values()].map((o) => o.n));
   const ap = [...st.ops.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([c, o], i) => {
     const A = airport(c);
@@ -85,6 +86,26 @@ function viewResumo() {
   ${card('Últimas vezes', `<table class="t"><tr><th></th><th>Última</th><th>Ano</th><th>Total</th></tr>${lt.map((x) => `<tr><td>${x.label}${x.detail ? `<br><small class="muted">${esc(x.detail)}</small>` : ''}</td><td>${x.date ? dm(x.date) : '—'}</td><td>${x.year}</td><td>${x.all}</td></tr>`).join('')}</table>`)}`;
 }
 
+function viewPlaneado(p, st) {
+  const ps = M.plannedSummary(); const tr = M.trainingHours(p); const sim = M.simSummary(p);
+  const maxOps = Math.max(1, ...[...st.ops.values()].map((o) => o.n));
+  const ap = [...st.ops.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([c, o], i) => {
+    const A = airport(c);
+    return `<li class="row"><span class="n">${i + 1}</span><span><b>${c}</b> <small>${esc(A ? `${A.c} · ${A.n}` : '')} · ${o.dep} part. / ${o.arr} cheg.</small><div class="bar" style="width:${(100 * o.n / maxOps).toFixed(0)}%"></div></span><span class="v">${o.n}</span></li>`;
+  });
+  const crew = M.crewRanking(p);
+  return `${banner()}${periodChips()}
+  ${card(`Planeado <span class="muted small">depois de ${dmy(M.ref())}${ps.until ? ' até ' + dmy(ps.until) : ''}</span>`, `<div class="kpis">${kpi(st.flights, 'voos planeados')}${kpi(hm(st.total), 'horas programadas*')}${kpi(ps.duties, 'serviços de voo')}${kpi(st.holidays.length, 'voos em feriado')}</div>
+    <div class="kv" style="margin-top:12px"><span>Dias de férias</span><span>${ps.leave}</span><span>Folgas</span><span>${ps.off}</span><span>Assistências</span><span>${ps.standby}</span>
+    <span>Simulador</span><span>${ps.sim}</span><span>Formação / RIF</span><span>${ps.training}</span><span>Exames médicos</span><span>${ps.medical}</span></div>
+    <p class="note">* Estimadas a partir da escala (horas programadas, convertidas dos fusos locais). O planeado nunca entra nas outras estatísticas nem na caderneta ANAC; quando a data passa, conta como feito.</p>`)}
+  ${card('Voo mais longo e mais curto (programado)', `<div class="kv" style="grid-template-columns:auto 1fr"><span>Mais longo</span><span>${st.longest ? `<b>${hm(st.longest.total)}</b> <span class="muted">${st.longest.dep}–${st.longest.arr} · ${dmy(st.longest.date)}</span>` : '—'}</span><span>Mais curto</span><span>${st.shortest ? `<b>${hm(st.shortest.total)}</b> <span class="muted">${st.shortest.dep}–${st.shortest.arr} · ${dmy(st.shortest.date)}</span>` : '—'}</span></div>`)}
+  ${card(`Destinos planeados <span class="muted small">${st.ops.size}</span>`, ap.length ? expandable('apP', ap, 10) : '<p class="muted">Sem voos planeados nas escalas importadas.</p>')}
+  ${card('Simulador e formação planeados', `<table class="t"><tr><th>Simulador</th><th>Sessões</th><th>Horas</th></tr>${sim.map((s) => `<tr><td>${s.role}</td><td>${s.n}</td><td>${hm(s.mins)}</td></tr>`).join('')}</table>
+    <table class="t" style="margin-top:10px"><tr><th>Formação</th><th>Dias</th><th>Horas</th></tr>${tr.map((x) => `<tr><td>${x.label}</td><td>${x.n}</td><td>${hm(x.mins)}</td></tr>`).join('')}</table>`)}
+  ${card('Com quem vou voar', Object.entries(crew).map(([g, l]) => `<h3>${g}</h3>` + (l.length ? expandable('crewP' + g, l.map((c, i) => `<li class="row"><span class="n">${i + 1}</span><span>${esc(c.name)} <small>${c.role}</small></span><span class="v">${c.n}</span></li>`), 5) : '<p class="muted small">—</p>')).join(''))}
+  <p class="pad"><a href="#escala" data-act="esc" data-id="plan">Ver a lista do planeado dia a dia ›</a></p>`;
+}
 function watchHTML() {
   return M.watchedAirports().map((w) => {
     const A = airport(w.code);
@@ -338,7 +359,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.0.5';
+const VERSION = '1.0.6';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -378,6 +399,7 @@ async function render() {
     if (my !== rendering) return;
     view.innerHTML = html;
     if (render.keepScroll) scrollTo(0, y);
+    view.querySelectorAll('.chips .chip.on, .seg .chip.on').forEach((c) => c.parentElement.scrollLeft = c.offsetLeft - c.parentElement.clientWidth / 2 + c.clientWidth / 2);
   } catch (e) { console.error(e); view.innerHTML = `<div class="card"><h2>Erro</h2><p>${esc(e.message)}</p></div>`; }
   render.keepScroll = false;
 }
@@ -542,7 +564,7 @@ function embedCheck() {
   embedCheck();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   await M.load(); applyTheme(); render();
-  loadGeo().then(() => rerender()).catch(() => {}); // nomes dos aeroportos no Resumo
+  loadGeo().then(() => { M.setTzLookup(tzOf); rerender(); }).catch(() => {}); // nomes dos aeroportos no Resumo
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 window.__app = { M, S, render }; // para testes

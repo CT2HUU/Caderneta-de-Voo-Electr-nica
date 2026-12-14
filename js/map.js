@@ -4,6 +4,7 @@ export async function loadGeo() {
   if (!AP) [AP, LAND] = await Promise.all([fetch('data/airports.json').then((r) => r.json()), fetch('data/land.json').then((r) => r.json())]);
   return AP;
 }
+export const tzOf = (c) => (AP && AP[c] ? AP[c][5] : null);
 export const airport = (c) => (AP && AP[c] ? { la: AP[c][0], lo: AP[c][1], n: AP[c][2], c: AP[c][3], k: AP[c][4] } : null);
 
 const NS = 'http://www.w3.org/2000/svg';
