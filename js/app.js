@@ -281,9 +281,9 @@ function escAssist() {
 }
 function escSim() {
   const { blocks } = M.simSessions(); const p = period(); const sum = M.simSummary(p);
-  const roleSel = (s) => `<select data-act="role" data-key="${esc(s.key)}" class="chip">${['', ...M.ROLES].map((r) => `<option value="${r}" ${s.role === r ? 'selected' : ''}>${r || '— função —'}</option>`).join('')}</select>`;
+  const roleSel = (s) => `<select data-act="role" data-key="${esc(s.key)}" class="chip">${['', ...new Set([...M.roles(), s.role].filter(Boolean))].map((r) => `<option value="${r}" ${s.role === r ? 'selected' : ''}>${r || '— função —'}</option>`).join('')}</select>`;
   return periodChips() + card(`Simulador · ${p.label}`, `<table class="t"><tr><th>Função</th><th>Sessões</th><th>Horas</th></tr>${sum.map((s) => `<tr><td>${s.role}</td><td>${s.n}</td><td>${hm(s.mins)}</td></tr>`).join('')}</table>
-    <p class="note">A escala não diz se foi aluno, instrutor ou verificador: escolha em cada sessão. Regras automáticas (ex.: SIMUMAD → Instrutor) em Definições.</p>`)
+    <p class="note">A escala não diz a sua função: escolha em cada sessão (${M.roles().join(', ')}). As funções disponíveis dependem da qualificação (TRI/TRE) em Definições; regras automáticas também lá.</p>`)
     + (blocks.length ? blocks.map((b, bi) => card(`${dmy(b.from)}${b.to !== b.from ? ' – ' + dmy(b.to) : ''}${b.done ? '' : ' <span class="badge">planeado</span>'}`,
       `<label class="f">Nome do bloco / curso<input data-act="blockname" data-id="${b.from}" value="${esc(b.name)}" placeholder="ex.: Type Rating OPT"></label>
       <p class="small muted">${plural(b.sess.length, 'sessão', 'sessões')} · ${hm(b.mins)}${b.where ? ' · ' + esc(b.where) : ''} · ${esc(b.codes.join(', '))}</p>
@@ -300,11 +300,11 @@ function escMed() {
     <label class="f">Nota<input id="mn" placeholder="ex.: Classe 1, revalidação"></label><button class="btn block" data-act="addmed">Juntar</button>`);
 }
 function escForm() {
-  const ps = M.periods(); const rows = M.TRAINING.map(([l]) => l);
+  const ps = M.periods(); const rows = M.trainingDefs().map(([l]) => l);
   const data = ps.map((p) => M.trainingHours(p));
   return card('Formação (horas feitas)', `<div class="scroll-x"><table class="t"><tr><th></th>${ps.map((p) => `<th>${p.label}</th>`).join('')}</tr>
     ${rows.map((l, k) => `<tr><td>${l}</td>${data.map((d) => `<td>${hm(d[k].mins)}</td>`).join('')}</tr>`).join('')}</table></div>
-    <p class="note">Horas calculadas pelos eventos da escala (eLearning, Ground Training, RIF). O planeado não conta.</p>`)
+    <p class="note">Horas calculadas pelos eventos da escala (eLearning, Ground Training${M.isInstructor() ? ', RIF' : ''}). O planeado não conta.</p>`)
     + card('Últimas', `<div class="kv">${data[ps.findIndex((p) => p.id === 'all')].map((d) => `<span>${d.label}</span><span>${d.last ? dmy(d.last) : '—'}</span>`).join('')}</div>`);
 }
 function escPlan() {
@@ -351,7 +351,10 @@ async function viewMais() {
   ${card('Exportar estatísticas', `<p class="small">Excel com todos os voos (com observações, tags e ✓), escala e estatísticas por período.</p><button class="btn block" data-act="statsxlsx">Exportar Excel</button>`)}
   ${card('Definições', `<h3>Piloto</h3><label class="f">Nome<input data-set="name" value="${esc(st.name)}"></label><label class="f">N.º da licença<input data-set="licence" value="${esc(st.licence)}" placeholder="PT.FCL.…"></label>
     <label class="f">Morada (General Data)<input data-set="address" value="${esc(st.address)}"></label><label class="f">N.º da caderneta digital<input data-set="logbookNo" type="number" min="1" value="${esc(st.logbookNo)}"></label>
-    <h3>Escala</h3><div class="grid2"><label class="f">Férias por ano (dias)<input data-set="leaveTotal" type="number" min="0" value="${esc(st.leaveTotal)}"></label><label class="f">Limite de assistências/ano<input data-set="standbyLimit" type="number" min="0" value="${esc(st.standbyLimit)}"></label></div>
+    <h3>Qualificação de instrução</h3><label class="f">Sou…<select data-set="qual">${[['', `Automático (agora: ${M.qual() === 'none' ? 'sem qualificação' : M.qual()})`], ['none', 'Piloto de linha (sem TRI/TRE)'], ['TRI', 'TRI — instrutor'], ['TRE', 'TRE — examinador']].map(([k, l]) => `<option value="${k}" ${(st.qual || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <p class="note">Sem TRI/TRE: no simulador só há Aluno ou Manning e não aparecem reuniões de instrutores (RIF). TRI junta Instrutor; TRE junta Instrutor e Verificador.</p>
+        <h3>Escala</h3><div class="grid2"><label class="f">Férias por ano (dias)<input data-set="leaveTotal" type="number" min="0" value="${esc(st.leaveTotal)}"></label><label class="f">Limite de assistências/ano<input data-set="standbyLimit" type="number" min="0" value="${esc(st.standbyLimit)}"></label></div>
+    <label class="check"><input type="checkbox" data-set="watchEnabled" ${st.watchEnabled !== false ? 'checked' : ''}><span>Sou qualificado no Funchal <small>(mostra o cartão de aterragens/descolagens nos aeroportos abaixo)</small></span></label>
     <div class="grid2"><label class="f">Aeroportos a vigiar (ex.: FNC)<input data-set="watchAirports" value="${esc(st.watchAirports)}"></label><label class="f">Janela (meses)<input data-set="watchMonths" type="number" min="1" value="${esc(st.watchMonths)}"></label></div>
     <label class="f">Bases (para saber onde foi o simulador)<input data-set="homeBases" value="${esc(st.homeBases)}"></label>
     <label class="f">Códigos da escala → categoria <small>(um por linha, CÓDIGO=Categoria; * no fim = prefixo. Categorias: ${M.CATEGORIES.join(', ')})</small><textarea data-map="codeMap" rows="4">${esc(codeMap)}</textarea></label>
@@ -366,7 +369,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -538,7 +541,7 @@ document.addEventListener('change', async (ev) => {
     if (t.type === 'number') v = +v || 0;
     if (k === 'tags') v = [...new Set(v.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean))];
     S.settings[k] = v; S.settings._t = M.stamp(); await M.save('settings'); toast('Definição guardada', 1500);
-    if (['refDate', 'tags', 'watchAirports', 'watchMonths'].includes(k)) rerender();
+    if (['refDate', 'tags', 'watchAirports', 'watchMonths', 'watchEnabled', 'qual'].includes(k)) rerender();
     return;
   }
   if (t.dataset.map) {

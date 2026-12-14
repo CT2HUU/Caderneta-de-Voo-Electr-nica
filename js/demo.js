@@ -72,7 +72,7 @@ export function demoState() {
     logbook: { pre, preFrom: records[0]?.date || null, records },
     roster: { owner: null, acts, legs },
     edits, simRoles: {}, blockNames: {}, medicals: [], imports: [],
-    settings: { name: 'PILOTO DEMO', licence: 'PT.FCL.00000', logbookNo: 1 },
+    settings: { name: 'PILOTO DEMO', licence: 'PT.FCL.00000', logbookNo: 1, qual: 'TRI' },
     meta: { lastBackup: '', demo: true },
   };
 }

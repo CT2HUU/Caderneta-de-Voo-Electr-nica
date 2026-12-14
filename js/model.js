@@ -15,11 +15,22 @@ export const DEFAULT_SETTINGS = {
   codeMap: { ISTOP: 'Outro' },
   yyIsRequest: false, // serviços YY… contam como "a pedido das escalas"?
   picSelf: true, anacRemarks: true, homeBases: 'LIS, OPO',
-  watchAirports: 'FNC', watchMonths: 6, // aeroportos com qualificação/recência própria (ex.: Funchal)
+  qual: '', // '' = automático; 'none' | 'TRI' | 'TRE'
+  watchEnabled: true, watchAirports: 'FNC', watchMonths: 6, // aeroportos com qualificação/recência própria (ex.: Funchal)
   _t: 0,
 };
 export const CATEGORIES = ['Serviço de voo', 'Simulador', 'Formação', 'Reunião de instrutores', 'Posicionamento', 'Assistência', 'Férias', 'Licença parental', 'Falta', 'Folga', 'Exame médico', 'Medicina no trabalho', 'Outro'];
-export const ROLES = ['Aluno', 'Instrutor', 'Verificador'];
+export const ROLES = ['Aluno', 'Manning', 'Instrutor', 'Verificador'];
+/** Qualificação de instrução: TRI (instrutor), TRE (examinador) ou nenhuma. Automático = TRI se houver RIF ou horas de instrutor. */
+export function qual() {
+  const q = S.settings.qual; if (q) return q;
+  const rif = S.roster.acts.some((a) => a.code.toUpperCase() === 'RIF' || a.category === 'Reunião de instrutores');
+  const instr = S.logbook.records.some((r) => r.instr > 0);
+  return rif || instr ? 'TRI' : 'none';
+}
+export const isInstructor = () => qual() !== 'none';
+/** Funções possíveis no simulador conforme a qualificação. */
+export const roles = () => (qual() === 'TRE' ? ['Aluno', 'Manning', 'Instrutor', 'Verificador'] : qual() === 'TRI' ? ['Aluno', 'Manning', 'Instrutor'] : ['Aluno', 'Manning']);
 
 const EMPTY = () => ({
   logbook: { pre: null, preFrom: null, records: [] },
@@ -238,6 +249,7 @@ export function recency90() {
 // ---------- aeroportos vigiados (ex.: FNC nos últimos 6 meses) ----------
 export function watchedAirports() {
   const R = ref(); const months = +S.settings.watchMonths || 6; const from = addMonths(R, -months);
+  if (S.settings.watchEnabled === false) return [];
   const codes = (S.settings.watchAirports || '').toUpperCase().split(/[\s,;]+/).filter(Boolean);
   const { items } = derived();
   return codes.map((c) => {
@@ -280,12 +292,12 @@ export function lastTimes() {
     it('Voo em feriado', (i) => i.isFlight && i.holiday, (i) => `${describe(i)} · ${i.holiday}`),
     it('Serviço em dia de folga', (i) => i.folga), it('Serviço em férias', (i) => i.ferias), it('A pedido das escalas', (i) => i.pedido),
     it('Simulador (caderneta)', (i) => i.kind === 'FSTD'),
-    ss('Simulador como instrutor', (s) => s.role === 'Instrutor'), ss('Simulador como verificador', (s) => s.role === 'Verificador'), ss('Simulador como aluno', (s) => s.role === 'Aluno'),
+    ...roles().map((r) => ss(`Simulador como ${r.toLowerCase()}`, (s) => s.role === r)),
     it('Refrescamento', (i) => /refresher/i.test(i.obs) || i.tags.some((t) => /REFRESC/i.test(t))),
     it('Proficiency check (OPC/PC)', (i) => /checking|\bOPC\b|\bPC\d/i.test(i.obs)),
     it('Line check', tag('LINE CHECK')), it('Go around', tag('GO AROUND')), it('LVO', tag('LVO')), it('MAYDAY', tag('MAYDAY')), it('PANPAN', tag('PANPAN')),
     ac('Exame médico (escala)', (a) => a.category === 'Exame médico'),
-    ac('Reunião de instrutores (RIF)', (a) => a.category === 'Reunião de instrutores'),
+    ...(isInstructor() ? [ac('Reunião de instrutores (RIF)', (a) => a.category === 'Reunião de instrutores')] : []),
     ac('eLearning', (a) => /elearning/i.test(a.code)), ac('Ground training', (a) => /ground/i.test(a.code)),
     ac('Assistência', (a) => a.category === 'Assistência', (a) => a.code + (a.activated ? ` · activada (${a.activated})` : ' · não activada')),
     ac('Férias', (a) => a.category === 'Férias'),
@@ -366,10 +378,11 @@ export function medicals() {
 }
 
 // ---------- formação (eLearning / ground / RIF) ----------
-export const TRAINING = [['eLearning', (a) => /elearning/i.test(a.code)], ['Ground training', (a) => /ground/i.test(a.code)], ['RIF (reunião de instrutores)', (a) => a.category === 'Reunião de instrutores']];
+export const trainingDefs = () => TRAINING_ALL.filter(([l]) => isInstructor() || !l.startsWith('RIF'));
+const TRAINING_ALL = [['eLearning', (a) => /elearning/i.test(a.code)], ['Ground training', (a) => /ground/i.test(a.code)], ['RIF (reunião de instrutores)', (a) => a.category === 'Reunião de instrutores']];
 export function trainingHours(p) {
   const { acts } = derived();
-  return TRAINING.map(([label, fn]) => {
+  return trainingDefs().map(([label, fn]) => {
     const m = acts.filter((a) => (p.planned ? !a.done : a.done) && fn(a) && inP(a.date, p));
     return { label, mins: m.reduce((s, a) => s + a.mins, 0), n: m.length, last: m.length ? m[m.length - 1].date : '' };
   });
@@ -382,7 +395,8 @@ export function simSessions() {
   for (const a of acts.filter((x) => x.category === 'Simulador')) {
     for (const e of ((a.events || []).length ? a.events : [{ code: a.code, start: a.start, end: a.end }])) {
       const code = e.code.replace(/^SIMU\s+/, ''); const date = e.start.slice(0, 10); const key = `${date}|${code}`;
-      const rule = Object.entries(rules).find(([pat]) => pat && code.toUpperCase().includes(pat.toUpperCase()));
+      const ok = roles();
+      const rule = Object.entries(rules).find(([pat, r]) => pat && ok.includes(r) && code.toUpperCase().includes(pat.toUpperCase()));
       const set = val(S.simRoles[key]);
       sess.push({ key, date, code, mins: minsBetween(e.start, e.end), role: set || (rule ? rule[1] : ''), auto: !set && !!rule, done: a.done, start: e.start });
     }
@@ -402,13 +416,14 @@ export function simSessions() {
     b.where = p ? p.origin : '';
     const j = b.codes.join(' ').toUpperCase();
     b.name = val(S.blockNames[b.from]) || (j.includes('SIMUMAD') ? 'Curso (SIMUMAD)' : j.includes('REF') ? 'Refrescamento' : j.includes('OPC') ? 'Recorrente (OPC/PC)' : '');
-    b.roles = ROLES.map((r) => [r, b.sess.filter((s) => s.role === r).length]).filter(([, n]) => n);
+    b.roles = roles().map((r) => [r, b.sess.filter((s) => s.role === r).length]).filter(([, n]) => n);
   }
   return { sess, blocks: blocks.reverse() };
 }
 export function simSummary(p) {
   const s = simSessions().sess.filter((x) => (p.planned ? !x.done : x.done) && inP(x.date, p));
-  return [...ROLES, ''].map((r) => ({ role: r || 'Por classificar', n: s.filter((x) => x.role === r).length, mins: s.filter((x) => x.role === r).reduce((t, x) => t + x.mins, 0) }));
+  const used = new Set(s.map((x) => x.role));
+  return [...roles(), ...ROLES.filter((r) => !roles().includes(r) && used.has(r)), ''].map((r) => ({ role: r || 'Por classificar', n: s.filter((x) => x.role === r).length, mins: s.filter((x) => x.role === r).reduce((t, x) => t + x.mins, 0) }));
 }
 
 // ---------- planeado e feriados ----------
