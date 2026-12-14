@@ -142,7 +142,7 @@ function viewVoos() {
   if (!plan) list.reverse();
   const lim = UI.vlim || 150;
   let html = `${banner()}<div class="search"><input type="search" id="q" placeholder="Procurar (aeroporto, matrícula, tag, nome…)" value="${esc(UI.q || '')}"><button class="btn" data-act="addflight" title="Juntar voo à mão">+</button></div>
-  <div class="seg">${[['all', 'Todos'], ['flt', 'Voos'], ['fstd', 'Simulador'], ['tags', 'Com tags/obs.'], ['hol', 'Feriados'], ['flags', 'Folga/férias/pedido'], ['esc', 'Só escala'], ['plan', 'Planeado']].map(([k, l]) => `<button class="chip ${UI.vf === k ? 'on' : ''}" data-act="vf" data-id="${k}">${l}</button>`).join('')}</div>`;
+  <div class="seg">${[['plan', 'Planeado'], ['all', 'Todos'], ['flt', 'Voos'], ['fstd', 'Simulador'], ['tags', 'Com tags/obs.'], ['hol', 'Feriados'], ['flags', 'Folga/férias/pedido'], ['esc', 'Só escala']].map(([k, l]) => `<button class="chip ${UI.vf === k ? 'on' : ''}" data-act="vf" data-id="${k}">${l}</button>`).join('')}</div>`;
   let month = '';
   for (const i of list.slice(0, lim)) {
     const m = i.date.slice(0, 7);
@@ -302,7 +302,7 @@ function escForm() {
   return card('Formação (horas feitas)', `<div class="scroll-x"><table class="t"><tr><th></th>${ps.map((p) => `<th>${p.label}</th>`).join('')}</tr>
     ${rows.map((l, k) => `<tr><td>${l}</td>${data.map((d) => `<td>${hm(d[k].mins)}</td>`).join('')}</tr>`).join('')}</table></div>
     <p class="note">Horas calculadas pelos eventos da escala (eLearning, Ground Training, RIF). O planeado não conta.</p>`)
-    + card('Últimas', `<div class="kv">${data[data.length - 1].map((d) => `<span>${d.label}</span><span>${d.last ? dmy(d.last) : '—'}</span>`).join('')}</div>`);
+    + card('Últimas', `<div class="kv">${data[ps.findIndex((p) => p.id === 'all')].map((d) => `<span>${d.label}</span><span>${d.last ? dmy(d.last) : '—'}</span>`).join('')}</div>`);
 }
 function escPlan() {
   const pl = M.planned();
@@ -363,7 +363,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.0.7';
+const VERSION = '1.0.8';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();

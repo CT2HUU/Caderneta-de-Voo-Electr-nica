@@ -56,6 +56,7 @@ export const minsBetween = (a, b) => Math.max(0, (new Date(b + ':00Z') - new Dat
 export function periods() {
   const r = ref(), y = r.slice(0, 4);
   return [
+    { id: 'plan', label: 'Planeado', from: r, to: '9999-12-31', planned: true },
     { id: '30d', label: '30 dias', from: addDays(r, -30) },
     { id: '90d', label: '90 dias', from: addDays(r, -90) },
     { id: '6m', label: '6 meses', from: addMonths(r, -6) },
@@ -63,7 +64,7 @@ export function periods() {
     { id: '12m', label: '12 meses', from: addMonths(r, -12) },
     { id: '3a', label: '3 anos', from: addMonths(r, -36) },
     { id: 'all', label: 'Sempre', from: '0000-00-00' },
-  ].map((p) => ({ ...p, to: r })).concat([{ id: 'plan', label: 'Planeado', from: r, to: '9999-12-31', planned: true }]);
+  ].map((p) => (p.planned ? p : { ...p, to: r }));
 }
 export const inP = (d, p) => d > p.from && d <= p.to;
 
