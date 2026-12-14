@@ -168,6 +168,13 @@ export function derived() {
     i.ferias = i.edit.ferias ?? i.off === 'Férias';
     i.pedido = i.edit.pedido ?? (!!st.yyIsRequest && /^YY/i.test(i.duty || ''));
     i.done = i.date <= R;
+    if (i.kind === 'ESC') {
+      // sem caderneta: 1 descolagem + 1 aterragem estimadas (os dois pilotos aterram);
+      // em voos reforçados (3+ pilotos) não se sabe quem estava aos comandos → não conta
+      const pilots = 1 + (i.leg?.crew || []).filter((c) => !c.dhc && ['CPT', 'OPT'].includes(c.role)).length;
+      i.augmented = pilots >= 3;
+      i.estOps = i.augmented ? 0 : 1;
+    }
   }
   // assistência activada = há um serviço no mesmo dia (ou que começa dentro da janela)
   const svc = ['Serviço de voo', 'Formação', 'Simulador', 'Posicionamento', 'Reunião de instrutores'];
@@ -186,6 +193,8 @@ export function flightStats(p) {
   const flt = p.planned ? f.map((i) => ({ ...i, total: i.sched || 0 })) : f.filter((i) => i.kind === 'FLT');
   const fstd = items.filter((i) => i.kind === 'FSTD' && inP(i.date, p));
   // voos só da escala (sem caderneta): usar a duração programada, marcada como estimada
+  const escF = p.planned ? [] : f.filter((i) => i.kind === 'ESC');
+  const estOps = sum(escF, 'estOps');
   const estList = p.planned ? [] : f.filter((i) => i.kind === 'ESC' && i.sched > 0).map((i) => ({ ...i, total: i.sched, est: true }));
   const byTotal = [...flt.filter((i) => i.total > 0).map((i) => (p.planned ? { ...i, est: true } : i)), ...estList].sort((a, b) => a.total - b.total || a.date.localeCompare(b.date));
   const ops = new Map(), routes = new Map(), regs = new Map(), models = new Map();
@@ -200,7 +209,7 @@ export function flightStats(p) {
   return {
     flights: f.length, fromLogbook: flt.length, fromRoster: f.length - flt.length,
     total: sum(flt, 'total'), estTotal: sum(estList, 'total'), night: sum(flt, 'night'), ifr: sum(flt, 'ifr'), pic: sum(flt, 'pic'), cop: sum(flt, 'cop'), instr: sum(flt, 'instr'), dual: sum(flt, 'dual'),
-    to: sum(flt, 'toD') + sum(flt, 'toN'), ldg: sum(flt, 'ldgD') + sum(flt, 'ldgN'), ldgN: sum(flt, 'ldgN'),
+    to: sum(flt, 'toD') + sum(flt, 'toN') + estOps, ldg: sum(flt, 'ldgD') + sum(flt, 'ldgN') + estOps, ldgN: sum(flt, 'ldgN'), estOps, augmented: escF.filter((i) => i.augmented).length,
     fstdN: fstd.length, fstdMins: sum(fstd, 'fstd'),
     longest: byTotal[byTotal.length - 1], shortest: byTotal[0],
     holidays: f.filter((i) => i.holiday), tagCount: countTags(items.filter((i) => inP(i.date, p))),
@@ -217,10 +226,13 @@ function countTags(list) {
 /** Recência FCL.060: 3 descolagens e 3 aterragens nos últimos 90 dias. */
 export function recency90() {
   const R = ref(), from = addDays(R, -90);
-  const f = derived().items.filter((i) => i.kind === 'FLT' && i.date > from && i.date <= R);
+  const all = derived().items.filter((i) => (i.kind === 'FLT' || i.kind === 'ESC') && i.date <= R);
+  const f = all.filter((i) => i.date > from);
+  const ops = (i) => (i.kind === 'ESC' ? i.estOps : i.ldgD + i.ldgN);
   // data em que a recência caduca: 90 dias depois da 3.ª aterragem mais recente
-  const ldgDates = []; for (const i of [...f].reverse()) for (let k = 0; k < i.ldgD + i.ldgN; k++) ldgDates.push(i.date);
-  return { to: sum(f, 'toD') + sum(f, 'toN'), ldg: sum(f, 'ldgD') + sum(f, 'ldgN'), until: ldgDates[2] ? addDays(ldgDates[2], 90) : '' };
+  const ldgDates = []; for (const i of [...all].reverse()) { for (let k = 0; k < ops(i); k++) ldgDates.push(i.date); if (ldgDates.length >= 3) break; }
+  const est = sum(f.filter((i) => i.kind === 'ESC'), 'estOps');
+  return { to: sum(f, 'toD') + sum(f, 'toN') + est, ldg: sum(f, 'ldgD') + sum(f, 'ldgN') + est, est, until: ldgDates[2] ? addDays(ldgDates[2], 90) : '' };
 }
 
 // ---------- aeroportos vigiados (ex.: FNC nos últimos 6 meses) ----------
@@ -232,15 +244,16 @@ export function watchedAirports() {
     const f = items.filter((i) => i.isFlight && i.date <= R && (i.dep === c || i.arr === c));
     const win = f.filter((i) => i.date > from);
     const arr = win.filter((i) => i.arr === c), dep = win.filter((i) => i.dep === c);
-    const ldg = arr.reduce((s, i) => s + (i.kind === 'FLT' ? i.ldgD + i.ldgN : 0), 0);
-    const to = dep.reduce((s, i) => s + (i.kind === 'FLT' ? i.toD + i.toN : 0), 0);
-    const lastLdg = [...f].reverse().find((i) => i.arr === c && i.kind === 'FLT' && i.ldgD + i.ldgN > 0);
-    const lastTo = [...f].reverse().find((i) => i.dep === c && i.kind === 'FLT' && i.toD + i.toN > 0);
+    const L = (i) => (i.kind === 'FLT' ? i.ldgD + i.ldgN : i.estOps || 0), T = (i) => (i.kind === 'FLT' ? i.toD + i.toN : i.estOps || 0);
+    const ldg = arr.reduce((s, i) => s + L(i), 0), to = dep.reduce((s, i) => s + T(i), 0);
+    const estL = arr.filter((i) => i.kind === 'ESC').reduce((s, i) => s + L(i), 0), estT = dep.filter((i) => i.kind === 'ESC').reduce((s, i) => s + T(i), 0);
+    const lastLdg = [...f].reverse().find((i) => i.arr === c && L(i) > 0);
+    const lastTo = [...f].reverse().find((i) => i.dep === c && T(i) > 0);
     const last = f[f.length - 1];
     const escArr = arr.filter((i) => i.kind === 'ESC').length, escDep = dep.filter((i) => i.kind === 'ESC').length;
     const lastOp = [lastLdg?.date, lastTo?.date].filter(Boolean).sort().pop() || last?.date || '';
     return { code: c, months, arrivals: arr.length, departures: dep.length, ldg, to, lastLdg: lastLdg?.date || '', lastTo: lastTo?.date || '',
-      last: last?.date || '', until: lastOp ? addMonths(lastOp, months) : '', escOnly: win.filter((i) => i.kind === 'ESC').length, escArr, escDep,
+      last: last?.date || '', until: lastOp ? addMonths(lastOp, months) : '', escOnly: win.filter((i) => i.kind === 'ESC').length, escArr, escDep, estL, estT,
       lastArr: [...f].reverse().find((i) => i.arr === c)?.date || '', lastDep: [...f].reverse().find((i) => i.dep === c)?.date || '' };
   });
 }

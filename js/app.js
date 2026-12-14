@@ -69,12 +69,13 @@ function viewResumo() {
   return `${banner()}${periodChips()}
   ${card(`${p.label} <span class="muted small">${p.id === 'all' ? '' : 'desde ' + dmy(M.addDays(p.from, 1))}</span>`, `<div class="kpis">
     ${kpi(st.flights, 'voos' + (st.fromRoster ? ` <small>(${st.fromRoster} só escala)</small>` : ''))}${st.total || !st.estTotal ? kpi(hm(st.total), 'horas de voo' + (st.estTotal ? ` <small>(+~${hm(st.estTotal)} escala)</small>` : '')) : kpi('~' + hm(st.estTotal), 'horas programadas (escala)')}
-    ${kpi(st.ldg, 'aterragens' + (st.ldgN ? ` (${st.ldgN} noite)` : ''))}${kpi(st.fstdN ? `${st.fstdN} <small>· ${hm(st.fstdMins)}</small>` : '0', 'sessões FSTD')}</div>
+    ${kpi(st.ldg, 'aterragens' + (st.ldgN ? ` (${st.ldgN} noite)` : '') + (st.estOps ? ` <small>· ${st.estOps} estimadas</small>` : ''))}${kpi(st.fstdN ? `${st.fstdN} <small>· ${hm(st.fstdMins)}</small>` : '0', 'sessões FSTD')}</div>
     <div class="kv" style="margin-top:12px"><span>Noite</span><span>${hm(st.night)}</span><span>IFR</span><span>${hm(st.ifr)}</span><span>PIC</span><span>${hm(st.pic)}</span>
     <span>Co-piloto</span><span>${hm(st.cop)}</span><span>Instrutor</span><span>${hm(st.instr)}</span><span>Descolagens</span><span>${st.to}</span>
-    <span>Voos em feriado</span><span>${st.holidays.length}</span><span>Em folga · em férias · a pedido</span><span>${st.flags.folga} · ${st.flags.ferias} · ${st.flags.pedido}</span></div>`)}
+    <span>Voos em feriado</span><span>${st.holidays.length}</span><span>Em folga · em férias · a pedido</span><span>${st.flags.folga} · ${st.flags.ferias} · ${st.flags.pedido}</span></div>
+    ${st.estOps || st.augmented ? `<p class="note">${st.estOps} voo(s) só da escala (antes/depois do período da caderneta) contam 1 descolagem + 1 aterragem estimadas${st.augmented ? `; ${st.augmented} reforçado(s) com 3+ pilotos não contam` : ''}. Dia/noite só com a caderneta.</p>` : ''}`)}
   ${card('Recência (90 dias)', `<div class="kv"><span>Descolagens</span><span class="${rc.to >= 3 ? 'ok' : 'bad'}">${rc.to}</span><span>Aterragens</span><span class="${rc.ldg >= 3 ? 'ok' : 'bad'}">${rc.ldg}</span>
-    <span>3 aterragens válidas até</span><span>${rc.until ? dmy(rc.until) : '—'}</span></div><p class="note">FCL.060(b): 3 descolagens e 3 aterragens nos últimos 90 dias (não contabiliza simulador).</p>`)}
+    <span>3 aterragens válidas até</span><span>${rc.until ? dmy(rc.until) : '—'}</span></div><p class="note">FCL.060(b): 3 descolagens e 3 aterragens nos últimos 90 dias (não contabiliza simulador).${rc.est ? ` Inclui ${rc.est} estimada(s) de voos só da escala.` : ''}</p>`)}
   ${watchHTML()}
   ${card('Voo mais longo e mais curto', `<div class="kv" style="grid-template-columns:auto 1fr"><span>Mais longo</span><span>${fl(st.longest)}</span><span>Mais curto</span><span>${fl(st.shortest)}</span></div>`)}
   ${card(`Aeroportos <span class="muted small">${st.ops.size}</span>`, ap.length ? expandable('ap', ap, 10) : '<p class="muted">Sem voos neste período.</p>')}
@@ -109,11 +110,10 @@ function viewPlaneado(p, st) {
 function watchHTML() {
   return M.watchedAirports().map((w) => {
     const A = airport(w.code);
-    const onlyEsc = w.escArr === w.arrivals && w.escDep === w.departures && (w.arrivals || w.departures);
-    return card(`${w.code} <span class="muted small">${esc(A?.c || '')} · últimos ${w.months} meses</span>`, `<div class="kpis">${onlyEsc ? '' : kpi(w.ldg, 'aterragens feitas') + kpi(w.to, 'descolagens feitas')}${kpi(w.arrivals, 'chegadas (voos)')}${kpi(w.departures, 'partidas (voos)')}</div>
-      <div class="kv" style="margin-top:10px">${onlyEsc ? `<span>Última chegada</span><span>${w.lastArr ? dmy(w.lastArr) : '—'}</span><span>Última partida</span><span>${w.lastDep ? dmy(w.lastDep) : '—'}</span>` : `<span>Última aterragem</span><span>${w.lastLdg ? dmy(w.lastLdg) : '—'}</span><span>Última descolagem</span><span>${w.lastTo ? dmy(w.lastTo) : '—'}</span>`}
+    return card(`${w.code} <span class="muted small">${esc(A?.c || '')} · últimos ${w.months} meses</span>`, `<div class="kpis">${kpi(w.ldg, 'aterragens' + (w.estL ? ` <small>(${w.estL} est.)</small>` : ''))}${kpi(w.to, 'descolagens' + (w.estT ? ` <small>(${w.estT} est.)</small>` : ''))}${kpi(w.arrivals, 'chegadas (voos)')}${kpi(w.departures, 'partidas (voos)')}</div>
+      <div class="kv" style="margin-top:10px"><span>Última aterragem</span><span>${w.lastLdg ? dmy(w.lastLdg) : '—'}</span><span>Última descolagem</span><span>${w.lastTo ? dmy(w.lastTo) : '—'}</span>
       <span>Último voo de/para ${w.code}</span><span>${w.last ? dmy(w.last) : '—'}</span><span>${w.months} meses após a última operação</span><span class="${w.until && w.until < M.ref() ? 'bad' : 'ok'}">${w.until ? dmy(w.until) : '—'}</span></div>
-      <p class="note">${onlyEsc ? 'Só há escala (iCal) para este período: contam-se chegadas e partidas. Para saber quem aterrou/descolou (PF/PM) importe a Caderneta de Voo do PortalDOV.' : `Aterragens/descolagens feitas = as registadas na caderneta como suas (não conta quando foi PM).${w.escOnly ? ` ${w.escOnly} voo(s) só da escala contam como chegada/partida mas sem aterragem.` : ''}`} Aeroportos e meses editáveis em Mais › Definições.</p>`);
+      <p class="note">Da caderneta contam as aterragens/descolagens registadas. Voos só da escala contam 1 estimada cada (os dois pilotos aterram), excepto reforçados com 3+ pilotos. Aeroportos e meses editáveis em Mais › Definições.</p>`);
   }).join('');
 }
 function banner() {
@@ -366,7 +366,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
