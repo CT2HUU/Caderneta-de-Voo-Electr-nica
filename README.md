@@ -6,6 +6,8 @@ Pensada para o telemóvel; funciona também no PC e offline.
 
 **Abrir:** https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/ (no telemóvel: *Partilhar › Adicionar ao ecrã principal*).
 
+📖 **[Guia de utilização e procedimento (com imagens)](docs/GUIA.md)**
+
 ## Privacidade
 
 - Este repositório tem **só código**. Não tem voos, escalas, nomes de tripulantes nem dados de licença — e não deve ter.

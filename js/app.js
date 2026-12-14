@@ -330,6 +330,7 @@ async function viewMais() {
   const roleRules = Object.entries(st.roleRules || {}).map(([k, v]) => `${k}=${v}`).join('\n');
   const typeMap = Object.entries(st.typeMap || {}).map(([k, v]) => `${k}=${v}`).join('\n');
   return `${card('Tema', `<div class="themes">${[['light', 'Claro'], ['dark', 'Escuro'], ['system', 'Sistema']].map(([k, l]) => `<button class="${st.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${l}</button>`).join('')}</div><p class="note">Também pode trocar no botão do canto superior direito.</p>`)}
+  ${card('Ajuda', `<p><a href="https://github.com/CT2HUU/Caderneta-de-Voo-Electr-nica/blob/claude/project-thread-iaxq80/docs/GUIA.md" target="_blank" rel="noopener">Guia de utilização e procedimento</a>: que ficheiros importar, o que fazer todos os meses e o que faz cada ecrã.</p>`)}
   ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS), Escalas (iCal ou XLS), template APPLA (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
     <button class="btn primary block" data-act="import">Escolher ficheiros</button>
     ${S.imports.length ? `<h3>Histórico de importações</h3>${expandable('imp', S.imports.map((x) => `<li class="row"><span></span><span>${esc(x.kind)} <small>${esc(x.file)} · ${dmy(x.from)}–${dmy(x.to)}</small></span><span class="v small">${dm(x.at.slice(0, 10))}</span></li>`), 5)}` : ''}`)}
@@ -369,7 +370,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();

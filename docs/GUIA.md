@@ -1,0 +1,153 @@
+# Guia da Caderneta de Voo
+
+App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
+
+> Todas as imagens deste guia usam **dados fictícios** (modo demo). Os teus dados nunca saem do dispositivo: ficam guardados no browser (IndexedDB) e só os copias para outro sítio quando exportas uma cópia de segurança.
+
+---
+
+## 1. Procedimento para alimentar a app
+
+### Que ficheiros usar
+
+| Ficheiro | Onde se tira | Para quê | Obrigatório? |
+|---|---|---|---|
+| **Caderneta (XLS) do PortalDOV** | PortalDOV › Caderneta › exportar Excel | É a **fonte principal**: horas de bloco reais em UTC, aterragens de dia/noite, função (PIC/co-piloto/instrutor), sessões de simulador (FSTD) e os Pré-Totais. É só isto que vai para a caderneta da ANAC. | **Sim** |
+| **Escala em iCal (.ics)** | Escala › exportar calendário | Complemento: tripulação por perna, folgas, férias, assistências, simulador, RIF, posicionamentos (DHC), voos reforçados e **tudo o que está planeado**. | Recomendado |
+| Escala em XLS | Escala › exportar Excel | Alternativa ao iCal, mas não traz a tripulação. | Não |
+| PDF da escala | — | **Não é preciso**. A app ainda não lê PDFs. | Não |
+| Template APPLA (.xltx) | O ficheiro "Logbook FCL50 Template" da APPLA | Só para gerar o Excel/PDF para a ANAC. Carrega-se uma vez e fica no dispositivo. | Para a ANAC |
+
+### Primeira vez
+
+1. Abre a app no telemóvel. No iPhone usa *Partilhar › Adicionar ao ecrã principal*; no Android, *Instalar app*. Assim abre como uma aplicação normal.
+2. **Mais › Importar ficheiros › Escolher ficheiros** e escolhe a **Caderneta XLS** do PortalDOV. Podes escolher vários ficheiros de uma vez (por exemplo, um por ano).
+3. Outra vez **Escolher ficheiros**, agora com os ficheiros **iCal** da escala, tanto os meses voados como os que estão por voar. Se as exportações se sobrepuserem não há problema, porque os repetidos são eliminados.
+4. **Mais › Definições**: nome, n.º da licença, n.º da caderneta digital, **qualificação de instrução** (Automático, sem TRI/TRE, TRI ou TRE) e **"Sou qualificado no Funchal"**.
+5. **Mais › Caderneta ANAC › Carregar template**: escolhe o `.xltx` da APPLA (só uma vez por dispositivo; também pode ir dentro da cópia de segurança).
+6. **Mais › Cópia de segurança › Exportar cópia** e guarda o `.json` num sítio teu (iCloud, Google Drive, email para ti próprio).
+
+### Todos os meses
+
+1. Exporta do PortalDOV a **Caderneta XLS** do mês que acabou (ou de um período maior, porque os voos repetidos não se duplicam).
+2. Exporta o **iCal** da escala com o mês seguinte já publicado. Para datas futuras, vale sempre a escala mais recente.
+3. Importa os dois em **Mais › Importar ficheiros**.
+4. Revê em **Voos** os voos novos: observações, tags (LVO, GO AROUND, MAYDAY…) e os ✓ "em folga", "em férias" ou "a pedido".
+5. **Exporta uma cópia de segurança** (*Exportar cópia*).
+6. Quando precisares de enviar à ANAC: **Mais › Caderneta ANAC › Gerar Excel ANAC** e/ou **PDF**, e assina com a Chave Móvel Digital, como dizem as instruções da APPLA.
+
+### Usar em dois dispositivos (telemóvel e PC)
+
+A app não sincroniza sozinha, porque nada passa por servidores. Para manter os dois iguais:
+
+1. No dispositivo onde fizeste alterações: **Mais › Cópia de segurança › Exportar cópia**.
+2. No outro: **Importar cópia** com esse `.json` e escolhe **Juntar**. Fica a versão mais recente de cada voo e de cada anotação. **Substituir** apaga o que lá estava e põe a cópia no lugar.
+
+> Regra simples: exporta sempre a cópia depois de mexer e importa-a no outro dispositivo antes de mexer lá.
+
+### O que é contado e o que não é
+
+- **Horas de voo** vêm só da caderneta do PortalDOV. Voos que só aparecem na escala (antes ou depois do período da caderneta) aparecem como *"só escala"*, com horas programadas estimadas (≈) e 1 descolagem + 1 aterragem estimadas. Nos voos reforçados (3 ou mais pilotos) não se estima nenhuma.
+- **Planeado** (tudo depois da data de referência) nunca conta como feito. Vês o planeado no filtro **Planeado**.
+- Folgas, férias, assistências, RIF, exames e formação **nunca vão para a caderneta da ANAC**. Só aparecem nas estatísticas.
+
+---
+
+## 2. Guia das funções
+
+### Resumo
+
+![Resumo](img/01-resumo.png)
+
+Filtros de período: **Planeado**, 30 dias, 90 dias, 6 meses, este ano, 12 meses, 3 anos e sempre. Mostra o n.º de voos, as horas (noite, IFR, PIC, co-piloto, instrutor), as aterragens e descolagens, as sessões FSTD, os voos em feriado e os voos em folga, em férias ou a pedido.
+
+![Recência e Funchal](img/02-fnc-recencia.png)
+
+- **Recência (90 dias)**: a regra FCL.060(b) e até quando tens as 3 aterragens válidas.
+- **Funchal**: descolagens e aterragens em FNC nos últimos 6 meses. Só aparece se activares *"Sou qualificado no Funchal"* nas Definições.
+
+![Aeroportos e aviões](img/03-aeroportos-avioes.png)
+
+O voo mais longo e o mais curto, o ranking de todos os aeroportos (partidas + chegadas), os aviões (tipo e matrícula) com o n.º de voos e a última vez, e com quem voaste mais.
+
+![Últimas vezes](img/04-ultimas-vezes.png)
+
+**Últimas vezes**: folga, férias, a pedido, simulador, refrescamento, OPC/PC, line check e RIF (só para TRI/TRE).
+
+![Planeado](img/05-planeado.png)
+
+O filtro **Planeado** mostra o que vem aí: voos, destinos, folgas, férias e assistências da escala.
+
+### Voos
+
+![Voos](img/06-voos.png)
+
+A lista de voos e sessões de simulador, com pesquisa e os mesmos filtros de período. Cada linha mostra a rota, a hora UTC, o avião, as tags e os ✓.
+
+![Editar voo](img/07-voo-editar.png)
+
+Toca num voo para escrever **observações**, pôr **tags** (LVO, GO AROUND, MAYDAY, PANPAN, AVARIA… e as tuas, que acrescentas nas Definições) e marcar **em folga / em férias / a pedido das escalas**. Também dá para criar um voo à mão.
+
+### Mapa
+
+![Mapa](img/08-mapa.png)
+
+As rotas voadas desenhadas em arco, com a espessura proporcional ao n.º de voos, e os filtros de período (incluindo o Planeado). Funciona sem internet.
+
+### Escala
+
+![Férias](img/09-ferias.png)
+
+**Férias**: dias gozados e dias restantes face ao direito anual (40 dias por defeito, editável), mais as ausências (licença parental, faltas).
+
+![Assistências](img/10-assistencias.png)
+
+**Assistências**: quantas fizeste face ao limite anual (12 por defeito) e quantas foram **activadas** (houve serviço no mesmo dia), com a percentagem.
+
+![Simulador](img/11-simulador.png)
+
+**Simulador**: sessões agrupadas por bloco, com a **função** em cada sessão. Sem TRI/TRE só há Aluno ou Manning; TRI junta Instrutor; TRE junta Instrutor e Verificador. As regras automáticas (por exemplo REF/OPC → Aluno) podem ser corrigidas sessão a sessão.
+
+![Médicos](img/12-medicos.png)
+
+**Médicos**: exames aeromédicos (UCSO) e medicina no trabalho (MDTO), com a data do último.
+
+![Escala planeada](img/13-escala-planeado.png)
+
+**Planeado**: a lista do que está escalado no futuro. Os separadores da Escala são Férias, Assistências, Simulador, Médicos, Formação, Planeado e Feriados. Também há os separadores **Formação** (eLearning, Ground e RIF, em horas) e **Feriados** (feriados nacionais calculados automaticamente).
+
+### Mais
+
+![Importar e ANAC](img/14-mais-importar-anac.png)
+
+- **Importar**: caderneta XLS, iCal, escala XLS, cópia `.json` e template `.xltx`. A app reconhece o tipo sozinha.
+- **Caderneta ANAC**: verificações (avisos como a diferença nos Pré-Totais), **Gerar Excel ANAC** (o template da APPLA preenchido, com as fórmulas intactas e várias páginas se for preciso) e **PDF / imprimir**.
+- **Exportar estatísticas**: Excel com todos os voos (observações, tags, ✓), escala e estatísticas por período.
+
+![PDF ANAC](img/17-pdf-anac.png)
+
+![Cópia de segurança](img/15-backup.png)
+
+**Cópia de segurança**: *Exportar cópia* (com ou sem o template), *Importar cópia* (Juntar ou Substituir) e a data da última cópia exportada.
+
+![Definições](img/16-definicoes.png)
+
+**Definições**: dados do piloto, qualificação de instrução, férias por ano, limite de assistências, Funchal, tags, códigos da escala (o significado de cada código, editável), regras da função no simulador e tipos de avião.
+
+### Tema e PC
+
+![Tema escuro](img/18-tema-escuro.png)
+
+O botão no canto superior direito alterna entre **Claro**, **Escuro** e **Sistema**. Também está no topo de *Mais*.
+
+![PC](img/19-pc.png)
+
+No computador, a navegação passa para uma barra lateral à esquerda.
+
+---
+
+## 3. Privacidade
+
+- O site e o repositório **não têm dados pessoais**: nem voos, nem nomes de tripulantes, nem licenças. Os exemplos são fictícios.
+- Os teus dados ficam só no browser do dispositivo. Se limpares os dados do site ou desinstalares a app, perdes-os, por isso **exporta cópias de segurança**.
+- O ficheiro de cópia `.json` tem a tua vida profissional: guarda-o num sítio privado e não o publiques.
