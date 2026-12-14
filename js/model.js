@@ -185,7 +185,9 @@ export function flightStats(p) {
   // no planeado só há escala: usa as horas programadas (estimadas) como tempo de voo
   const flt = p.planned ? f.map((i) => ({ ...i, total: i.sched || 0 })) : f.filter((i) => i.kind === 'FLT');
   const fstd = items.filter((i) => i.kind === 'FSTD' && inP(i.date, p));
-  const byTotal = flt.filter((i) => i.total > 0).sort((a, b) => a.total - b.total || a.date.localeCompare(b.date));
+  // voos só da escala (sem caderneta): usar a duração programada, marcada como estimada
+  const estList = p.planned ? [] : f.filter((i) => i.kind === 'ESC' && i.sched > 0).map((i) => ({ ...i, total: i.sched, est: true }));
+  const byTotal = [...flt.filter((i) => i.total > 0).map((i) => (p.planned ? { ...i, est: true } : i)), ...estList].sort((a, b) => a.total - b.total || a.date.localeCompare(b.date));
   const ops = new Map(), routes = new Map(), regs = new Map(), models = new Map();
   const bump = (m, k, i, extra) => { const o = m.get(k) || { n: 0, last: '', mins: 0, ...extra }; o.n++; o.mins += i.total || 0; if (i.date > o.last) o.last = i.date; m.set(k, o); return o; };
   for (const i of f) {
@@ -197,7 +199,7 @@ export function flightStats(p) {
   }
   return {
     flights: f.length, fromLogbook: flt.length, fromRoster: f.length - flt.length,
-    total: sum(flt, 'total'), night: sum(flt, 'night'), ifr: sum(flt, 'ifr'), pic: sum(flt, 'pic'), cop: sum(flt, 'cop'), instr: sum(flt, 'instr'), dual: sum(flt, 'dual'),
+    total: sum(flt, 'total'), estTotal: sum(estList, 'total'), night: sum(flt, 'night'), ifr: sum(flt, 'ifr'), pic: sum(flt, 'pic'), cop: sum(flt, 'cop'), instr: sum(flt, 'instr'), dual: sum(flt, 'dual'),
     to: sum(flt, 'toD') + sum(flt, 'toN'), ldg: sum(flt, 'ldgD') + sum(flt, 'ldgN'), ldgN: sum(flt, 'ldgN'),
     fstdN: fstd.length, fstdMins: sum(fstd, 'fstd'),
     longest: byTotal[byTotal.length - 1], shortest: byTotal[0],
@@ -235,9 +237,11 @@ export function watchedAirports() {
     const lastLdg = [...f].reverse().find((i) => i.arr === c && i.kind === 'FLT' && i.ldgD + i.ldgN > 0);
     const lastTo = [...f].reverse().find((i) => i.dep === c && i.kind === 'FLT' && i.toD + i.toN > 0);
     const last = f[f.length - 1];
-    const lastOp = [lastLdg?.date, lastTo?.date].filter(Boolean).sort().pop() || '';
+    const escArr = arr.filter((i) => i.kind === 'ESC').length, escDep = dep.filter((i) => i.kind === 'ESC').length;
+    const lastOp = [lastLdg?.date, lastTo?.date].filter(Boolean).sort().pop() || last?.date || '';
     return { code: c, months, arrivals: arr.length, departures: dep.length, ldg, to, lastLdg: lastLdg?.date || '', lastTo: lastTo?.date || '',
-      last: last?.date || '', until: lastOp ? addMonths(lastOp, months) : '', escOnly: win.filter((i) => i.kind === 'ESC').length };
+      last: last?.date || '', until: lastOp ? addMonths(lastOp, months) : '', escOnly: win.filter((i) => i.kind === 'ESC').length, escArr, escDep,
+      lastArr: [...f].reverse().find((i) => i.arr === c)?.date || '', lastDep: [...f].reverse().find((i) => i.dep === c)?.date || '' };
   });
 }
 

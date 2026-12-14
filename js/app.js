@@ -61,14 +61,14 @@ function viewResumo() {
     `<li class="row"><span class="n">${i + 1}</span><span><b>${esc(r)}</b> <small>${esc(o.model || '')} · última ${dmy(o.last)}</small></span><span class="v">${o.n}<small>${hm(o.mins)}</small></span></li>`);
   const models = [...st.models.entries()].sort((a, b) => b[1].n - a[1].n).map(([m, o]) =>
     `<li class="row"><span class="n"></span><span><b>${esc(m)}</b> <small>última ${dmy(o.last)}</small></span><span class="v">${o.n}<small>${hm(o.mins)}</small></span></li>`);
-  const fl = (i) => (i ? `<b>${hm(i.total)}</b> <span class="muted">${i.dep}–${i.arr} · ${dmy(i.date)} · ${esc(i.reg)}</span>` : '—');
+  const fl = (i) => (i ? `<b>${i.est ? '~' : ''}${hm(i.total)}</b> <span class="muted">${i.dep}–${i.arr} · ${dmy(i.date)}${i.reg ? ' · ' + esc(i.reg) : ''}${i.est ? ' · programado (escala)' : ''}</span>` : '—');
   const tr = M.trainingHours(p); const sim = M.simSummary(p);
   const crew = M.crewRanking(p);
   const crewHTML = Object.entries(crew).map(([g, l]) => `<h3>${g}</h3>` + (l.length ? expandable('crew' + g, l.map((c, i) => `<li class="row"><span class="n">${i + 1}</span><span>${esc(c.name)} <small>${c.role} · último ${dmy(c.last)}</small></span><span class="v">${c.n}</span></li>`), 5) : '<p class="muted small">Sem dados da escala (iCal) neste período.</p>')).join('');
   const lt = M.lastTimes();
   return `${banner()}${periodChips()}
   ${card(`${p.label} <span class="muted small">${p.id === 'all' ? '' : 'desde ' + dmy(M.addDays(p.from, 1))}</span>`, `<div class="kpis">
-    ${kpi(st.flights, 'voos' + (st.fromRoster ? ` <small>(${st.fromRoster} só escala)</small>` : ''))}${kpi(hm(st.total), 'horas de voo')}
+    ${kpi(st.flights, 'voos' + (st.fromRoster ? ` <small>(${st.fromRoster} só escala)</small>` : ''))}${st.total || !st.estTotal ? kpi(hm(st.total), 'horas de voo' + (st.estTotal ? ` <small>(+~${hm(st.estTotal)} escala)</small>` : '')) : kpi('~' + hm(st.estTotal), 'horas programadas (escala)')}
     ${kpi(st.ldg, 'aterragens' + (st.ldgN ? ` (${st.ldgN} noite)` : ''))}${kpi(st.fstdN ? `${st.fstdN} <small>· ${hm(st.fstdMins)}</small>` : '0', 'sessões FSTD')}</div>
     <div class="kv" style="margin-top:12px"><span>Noite</span><span>${hm(st.night)}</span><span>IFR</span><span>${hm(st.ifr)}</span><span>PIC</span><span>${hm(st.pic)}</span>
     <span>Co-piloto</span><span>${hm(st.cop)}</span><span>Instrutor</span><span>${hm(st.instr)}</span><span>Descolagens</span><span>${st.to}</span>
@@ -109,10 +109,11 @@ function viewPlaneado(p, st) {
 function watchHTML() {
   return M.watchedAirports().map((w) => {
     const A = airport(w.code);
-    return card(`${w.code} <span class="muted small">${esc(A?.c || '')} · últimos ${w.months} meses</span>`, `<div class="kpis">${kpi(w.ldg, 'aterragens feitas')}${kpi(w.to, 'descolagens feitas')}${kpi(w.arrivals, 'chegadas (voos)')}${kpi(w.departures, 'partidas (voos)')}</div>
-      <div class="kv" style="margin-top:10px"><span>Última aterragem</span><span>${w.lastLdg ? dmy(w.lastLdg) : '—'}</span><span>Última descolagem</span><span>${w.lastTo ? dmy(w.lastTo) : '—'}</span>
+    const onlyEsc = w.escArr === w.arrivals && w.escDep === w.departures && (w.arrivals || w.departures);
+    return card(`${w.code} <span class="muted small">${esc(A?.c || '')} · últimos ${w.months} meses</span>`, `<div class="kpis">${onlyEsc ? '' : kpi(w.ldg, 'aterragens feitas') + kpi(w.to, 'descolagens feitas')}${kpi(w.arrivals, 'chegadas (voos)')}${kpi(w.departures, 'partidas (voos)')}</div>
+      <div class="kv" style="margin-top:10px">${onlyEsc ? `<span>Última chegada</span><span>${w.lastArr ? dmy(w.lastArr) : '—'}</span><span>Última partida</span><span>${w.lastDep ? dmy(w.lastDep) : '—'}</span>` : `<span>Última aterragem</span><span>${w.lastLdg ? dmy(w.lastLdg) : '—'}</span><span>Última descolagem</span><span>${w.lastTo ? dmy(w.lastTo) : '—'}</span>`}
       <span>Último voo de/para ${w.code}</span><span>${w.last ? dmy(w.last) : '—'}</span><span>${w.months} meses após a última operação</span><span class="${w.until && w.until < M.ref() ? 'bad' : 'ok'}">${w.until ? dmy(w.until) : '—'}</span></div>
-      <p class="note">Aterragens/descolagens feitas = as registadas na caderneta como suas (não conta quando foi PM).${w.escOnly ? ` ${w.escOnly} voo(s) só da escala contam como chegada/partida mas sem aterragem.` : ''} Aeroportos e meses editáveis em Mais › Definições.</p>`);
+      <p class="note">${onlyEsc ? 'Só há escala (iCal) para este período: contam-se chegadas e partidas. Para saber quem aterrou/descolou (PF/PM) importe a Caderneta de Voo do PortalDOV.' : `Aterragens/descolagens feitas = as registadas na caderneta como suas (não conta quando foi PM).${w.escOnly ? ` ${w.escOnly} voo(s) só da escala contam como chegada/partida mas sem aterragem.` : ''}`} Aeroportos e meses editáveis em Mais › Definições.</p>`);
   }).join('');
 }
 function banner() {
@@ -363,7 +364,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.0.8';
+const VERSION = '1.0.9';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
