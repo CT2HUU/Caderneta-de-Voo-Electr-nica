@@ -50,6 +50,9 @@ const dmyTime = (s) => { const m = s.match(/(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\
 export function category(code, desc) {
   const c = code.trim().toUpperCase(); const d = desc.toUpperCase();
   if (c.includes('UCSO') || d.includes('UCSO')) return 'Exame médico';
+  if (c === 'SLEV') return 'Licença parental';
+  if (c === 'FALF') return 'Falta';
+  if (c === 'MDTO') return 'Medicina no trabalho';
   if (c.endsWith('LIC')) return 'Férias';
   if (['DFD', 'DF', 'FOLGA'].includes(c)) return 'Folga';
   if (/^H\d{3,4}$/.test(c)) return 'Assistência';

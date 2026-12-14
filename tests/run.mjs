@@ -44,5 +44,9 @@ assert.equal(lb.records[1].dov_obs, '2O12REF1S - Refresher 1');
 const m2 = P.mergeLogbook(P.mergeLogbook({ pre: null, records: [] }, lb), lb);
 assert.equal(m2.records.length, 2, 'importar duas vezes não duplica');
 
+assert.equal(P.category('SLEV', ''), 'Licença parental');
+assert.equal(P.category('FALF', ''), 'Falta');
+assert.equal(P.category('MDTO', ''), 'Medicina no trabalho');
+
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais
 console.log('ok — todos os testes passaram');

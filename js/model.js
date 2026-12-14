@@ -1,7 +1,7 @@
 // Modelo: estado guardado (IndexedDB), dados derivados e cálculos das estatísticas.
 // Nada daqui sai do dispositivo, a não ser que o piloto exporte um ficheiro.
 import * as db from './db.js';
-import { recordKey, mergeLogbook, mergeRoster } from './parse.js';
+import { recordKey, mergeLogbook, mergeRoster, category as baseCategory } from './parse.js';
 
 export const DEFAULT_TAGS = ['LVO', 'GO AROUND', 'MAYDAY', 'PANPAN', 'DIVERSION', 'RTO', 'AUTOLAND', 'MANUAL LDG', 'LINE CHECK', 'TRAINING', 'REFRESCAMENTO'];
 export const DEFAULT_SETTINGS = {
@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS = {
   watchAirports: 'FNC', watchMonths: 6, // aeroportos com qualificação/recência própria (ex.: Funchal)
   _t: 0,
 };
-export const CATEGORIES = ['Serviço de voo', 'Simulador', 'Formação', 'Reunião de instrutores', 'Posicionamento', 'Assistência', 'Férias', 'Folga', 'Exame médico', 'Outro'];
+export const CATEGORIES = ['Serviço de voo', 'Simulador', 'Formação', 'Reunião de instrutores', 'Posicionamento', 'Assistência', 'Férias', 'Licença parental', 'Falta', 'Folga', 'Exame médico', 'Medicina no trabalho', 'Outro'];
 export const ROLES = ['Aluno', 'Instrutor', 'Verificador'];
 
 const EMPTY = () => ({
@@ -130,7 +130,7 @@ export function derived() {
   const imported = recs.filter((r) => r.src !== 'manual');
   const lo = imported.length ? imported[0].date : '9999', hi = imported.length ? imported[imported.length - 1].date : '0000';
 
-  const acts = S.roster.acts.map((a) => ({ ...a, category: codeCategory(a.code, a.category), date: a.start.slice(0, 10) }))
+  const acts = S.roster.acts.map((a) => ({ ...a, category: codeCategory(a.code, a.category === 'Outro' ? baseCategory(a.code, '') : a.category), date: a.start.slice(0, 10) }))
     .map((a) => ({ ...a, done: a.date <= R, mins: (a.events || []).length ? a.events.reduce((s, e) => s + minsBetween(e.start, e.end), 0) : minsBetween(a.start, a.end) }));
   const offDays = new Map();
   for (const a of acts) if (a.category === 'Folga' || a.category === 'Férias') if (!offDays.has(a.date)) offDays.set(a.date, a.category);
@@ -330,6 +330,16 @@ export function standbys(year) {
     allDone: done.length, allAct: done.filter((a) => a.activated).length, list: [...all].reverse() };
 }
 
+// ---------- licença parental e faltas ----------
+export function absences(year) {
+  const { acts } = derived(); const y = String(year || ref().slice(0, 4));
+  return ['Licença parental', 'Falta'].map((cat) => {
+    const l = acts.filter((a) => a.category === cat);
+    return { cat, year: l.filter((a) => a.done && a.date.startsWith(y)).length, planned: l.filter((a) => !a.done).length, all: l.filter((a) => a.done).length,
+      last: l.filter((a) => a.done).pop()?.date || '', list: [...l].reverse() };
+  });
+}
+
 // ---------- exames médicos ----------
 export function medicals() {
   const { acts } = derived();
@@ -338,7 +348,8 @@ export function medicals() {
   const list = [...fromRoster, ...manual].sort((a, b) => b.date.localeCompare(a.date));
   const last = list.find((m) => m.done);
   const next = (S.medicals || []).filter((m) => m.expiry).sort((a, b) => b.date.localeCompare(a.date))[0];
-  return { list, last, expiry: next?.expiry || '' };
+  const work = acts.filter((a) => a.category === 'Medicina no trabalho').reverse();
+  return { list, last, expiry: next?.expiry || '', work, lastWork: work.find((a) => a.done) };
 }
 
 // ---------- formação (eLearning / ground / RIF) ----------
@@ -391,7 +402,7 @@ export function simSummary(p) {
 export function plannedSummary() {
   const { acts } = derived(); const fut = acts.filter((a) => !a.done);
   const c = (cat) => fut.filter((a) => a.category === cat).length;
-  return { duties: c('Serviço de voo'), leave: c('Férias'), off: c('Folga'), standby: c('Assistência'), sim: c('Simulador'), training: c('Formação') + c('Reunião de instrutores'), medical: c('Exame médico'),
+  return { duties: c('Serviço de voo'), leave: c('Férias'), off: c('Folga'), standby: c('Assistência'), sim: c('Simulador'), training: c('Formação') + c('Reunião de instrutores'), medical: c('Exame médico') + c('Medicina no trabalho'), parental: c('Licença parental'),
     until: fut.length ? fut[fut.length - 1].date : '' };
 }
 export function planned() {

@@ -97,7 +97,7 @@ function viewPlaneado(p, st) {
   return `${banner()}${periodChips()}
   ${card(`Planeado <span class="muted small">depois de ${dmy(M.ref())}${ps.until ? ' até ' + dmy(ps.until) : ''}</span>`, `<div class="kpis">${kpi(st.flights, 'voos planeados')}${kpi(hm(st.total), 'horas programadas*')}${kpi(ps.duties, 'serviços de voo')}${kpi(st.holidays.length, 'voos em feriado')}</div>
     <div class="kv" style="margin-top:12px"><span>Dias de férias</span><span>${ps.leave}</span><span>Folgas</span><span>${ps.off}</span><span>Assistências</span><span>${ps.standby}</span>
-    <span>Simulador</span><span>${ps.sim}</span><span>Formação / RIF</span><span>${ps.training}</span><span>Exames médicos</span><span>${ps.medical}</span></div>
+    <span>Simulador</span><span>${ps.sim}</span><span>Formação / RIF</span><span>${ps.training}</span><span>Exames médicos / medicina no trabalho</span><span>${ps.medical}</span>${ps.parental ? `<span>Licença parental</span><span>${ps.parental}</span>` : ''}</div>
     <p class="note">* Estimadas a partir da escala (horas programadas, convertidas dos fusos locais). O planeado nunca entra nas outras estatísticas nem na caderneta ANAC; quando a data passa, conta como feito.</p>`)}
   ${card('Voo mais longo e mais curto (programado)', `<div class="kv" style="grid-template-columns:auto 1fr"><span>Mais longo</span><span>${st.longest ? `<b>${hm(st.longest.total)}</b> <span class="muted">${st.longest.dep}–${st.longest.arr} · ${dmy(st.longest.date)}</span>` : '—'}</span><span>Mais curto</span><span>${st.shortest ? `<b>${hm(st.shortest.total)}</b> <span class="muted">${st.shortest.dep}–${st.shortest.arr} · ${dmy(st.shortest.date)}</span>` : '—'}</span></div>`)}
   ${card(`Destinos planeados <span class="muted small">${st.ops.size}</span>`, ap.length ? expandable('apP', ap, 10) : '<p class="muted">Sem voos planeados nas escalas importadas.</p>')}
@@ -270,7 +270,8 @@ function escFerias() {
     ${L.byCode.length ? `<table class="t" style="margin-top:10px"><tr><th>Código</th><th>Gozados</th><th>Planeados</th></tr>${L.byCode.map((c) => `<tr><td>${esc(c.code)}</td><td>${c.done}</td><td>${c.planned}</td></tr>`).join('')}</table>` : ''}
     <p class="note">Último dia de férias: ${L.last ? dmy(L.last) : '—'}. Direito anual editável em Mais › Definições (por defeito 40 dias).</p>`, yearSel(L.year))
     + card('Histórico', L.blocks.length ? expandable('lv', L.blocks.map((b) => `<li class="row"><span></span><span><b>${dmy(b.from)}${b.to !== b.from ? ' – ' + dmy(b.to) : ''}</b> <small>${esc(b.code)}${b.planned ? ' · planeado' : ''}</small></span><span class="v">${plural(b.days, 'dia', 'dias')}</span></li>`), 12) : '<p class="muted">Sem férias nas escalas importadas.</p>')
-    + (L.years.length ? card('Por ano', `<table class="t"><tr><th>Ano</th><th>Gozados</th><th>Planeados</th></tr>${L.years.map((y) => `<tr><td>${y.year}</td><td>${y.done}</td><td>${y.planned}</td></tr>`).join('')}</table>`) : '');
+    + (() => { const ab = M.absences(UI.year); return ab.some((x) => x.all || x.planned) ? card(`Licença parental e faltas ${L.year}`, `<table class="t"><tr><th></th><th>Este ano</th><th>Planeado</th><th>Sempre</th><th>Último</th></tr>${ab.map((x) => `<tr><td>${x.cat}</td><td>${x.year}</td><td>${x.planned}</td><td>${x.all}</td><td>${x.last ? dm(x.last) : '—'}</td></tr>`).join('')}</table><p class="note">Licença parental = SLEV; falta = FALF (dias na escala).</p>`) : ''; })()
+        + (L.years.length ? card('Por ano', `<table class="t"><tr><th>Ano</th><th>Gozados</th><th>Planeados</th></tr>${L.years.map((y) => `<tr><td>${y.year}</td><td>${y.done}</td><td>${y.planned}</td></tr>`).join('')}</table>`) : '');
 }
 function escAssist() {
   const s = M.standbys(UI.year);
@@ -294,7 +295,8 @@ function escMed() {
   return card('Exames médicos', `<div class="kv"><span>Último</span><span>${m.last ? dmy(m.last.date) : '—'}</span><span>Há</span><span>${m.last ? plural(M.daysBetween(m.last.date, M.ref()), 'dia', 'dias') : '—'}</span>
     <span>Validade (manual)</span><span class="${m.expiry && m.expiry < M.ref() ? 'bad' : ''}">${m.expiry ? dmy(m.expiry) : '—'}</span></div>
     <ul class="list" style="margin-top:8px">${m.list.map((x) => `<li class="row"><span></span><span><b>${dmy(x.date)}</b> <small>${esc(x.note || '')} · ${x.src}${x.expiry ? ' · válido até ' + dmy(x.expiry) : ''}</small></span><span>${x.src === 'manual' ? `<button class="x" data-act="delmed" data-id="${esc(x.id)}" title="Apagar">×</button>` : ''}</span></li>`).join('') || '<li class="muted small">Exames UCSO aparecem aqui quando estiverem na escala.</li>'}</ul>
-    <h3>Juntar exame</h3><div class="grid2"><label class="f">Data<input type="date" id="md"></label><label class="f">Válido até<input type="date" id="mx"></label></div>
+    <h3>Medicina no trabalho (MDTO)</h3><div class="kv"><span>Última</span><span>${m.lastWork ? dmy(m.lastWork.date) : '—'}</span><span>Planeada</span><span>${m.work.filter((a) => !a.done).map((a) => dm(a.date)).join(', ') || '—'}</span></div>
+        <h3>Juntar exame</h3><div class="grid2"><label class="f">Data<input type="date" id="md"></label><label class="f">Válido até<input type="date" id="mx"></label></div>
     <label class="f">Nota<input id="mn" placeholder="ex.: Classe 1, revalidação"></label><button class="btn block" data-act="addmed">Juntar</button>`);
 }
 function escForm() {
@@ -364,7 +366,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.0.9';
+const VERSION = '1.1.0';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
