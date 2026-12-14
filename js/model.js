@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS = {
   leaveTotal: 40, standbyLimit: 12, refDate: '',
   tags: DEFAULT_TAGS,
   // a primeira regra que encaixa no código da sessão ganha
-  roleRules: { REF: 'Aluno', OPC: 'Aluno', SIMUMAD: 'Instrutor', '2ATRAB': 'Instrutor', '2O06': 'Instrutor' },
+  roleRules: { REF: 'Aluno', OPC: 'Aluno', ATRAB: 'Aluno', SIMUMAD: 'Instrutor', '2O06': 'Instrutor' },
   typeMap: { '319': 'A319', '320': 'A320', '32A': 'A320', '321': 'A321', '32N': 'A320neo', '32Q': 'A321neo' },
   // código da escala → categoria (aceita prefixo com *, ex.: "YY*"). Editável nas definições.
   codeMap: { ISTOP: 'Outro' },
