@@ -1,0 +1,153 @@
+// Leitura dos ficheiros do PortalDOV: Caderneta de Voo (XLS/XLSX) e Escala (iCal).
+// Funções puras: recebem linhas/texto e devolvem objectos simples (testáveis em Node).
+
+export const mins = (s) => {
+  s = String(s ?? '').trim();
+  if (!s || s === '0' || s === '0.0') return 0;
+  const m = s.match(/^(\d+):(\d{2})$/);
+  return m ? (+m[1]) * 60 + (+m[2]) : 0;
+};
+const num = (v) => { const n = parseInt(parseFloat(v), 10); return Number.isFinite(n) ? n : 0; };
+const isoFromDMY = (s) => { const m = String(s).trim().match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+const hhmm = (s) => { const m = String(s ?? '').trim().match(/^(\d{1,2}):(\d{2})/); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
+
+/** Caderneta de Voo do PortalDOV (folha CadernetaVoo) a partir das linhas (array de arrays de texto). */
+export function parseLogbookRows(rows) {
+  let pre = null; const records = [];
+  rows.forEach((v, r) => {
+    v = v.map((x) => (typeof x === 'string' ? x.trim() : x));
+    const label = String(v[0] ?? '');
+    if (label.startsWith('Pré-Totais')) {
+      pre = { se: mins(v[8]), me: mins(v[9]), mp: mins(v[10]), total: mins(v[11]), to_d: num(v[13]), to_n: num(v[14]),
+        ldg_d: num(v[15]), ldg_n: num(v[16]), night: mins(v[17]), ifr: mins(v[18]), pic: mins(v[19]), cop: mins(v[20]),
+        dual: mins(v[21]), instr: mins(v[22]), fstd: mins(v[24]) };
+      return;
+    }
+    const date = isoFromDMY(v[1]);
+    if (label || !date || r < 5) return; // totais semanais/mensais/do período e cabeçalhos
+    const obs = [String(v[25] ?? ''), String(v[26] ?? '')].join('\n').split('\n').map((x) => x.trim()).filter(Boolean).join(' - ');
+    if (v[2]) {
+      records.push({ kind: 'FLT', date, dep: String(v[2]), dep_t: hhmm(v[3]), arr: String(v[4]), arr_t: hhmm(v[5]),
+        type_code: String(v[6]), reg: String(v[7]), se: mins(v[8]), me: mins(v[9]), mp: mins(v[10]), total: mins(v[11]),
+        pic_name: String(v[12] ?? ''), to_d: num(v[13]), to_n: num(v[14]), ldg_d: num(v[15]), ldg_n: num(v[16]),
+        night: mins(v[17]), ifr: mins(v[18]), pic: mins(v[19]), cop: mins(v[20]), dual: mins(v[21]), instr: mins(v[22]), dov_obs: obs });
+    } else if (v[23] || v[24]) {
+      records.push({ kind: 'FSTD', date, fstd_type: String(v[23]), fstd: mins(v[24]), dov_obs: obs });
+    }
+  });
+  return { pre, records };
+}
+
+export const recordKey = (r) => r.kind === 'FSTD'
+  ? `S|${r.date}|${r.fstd_type}|${r.fstd}|${(r.dov_obs || '').slice(0, 12)}`
+  : `F|${r.date}|${r.dep}|${r.dep_t}|${r.arr}`;
+
+// ---------------- iCal da Escala ----------------
+const unfold = (t) => t.replace(/\r?\n[ \t]/g, '');
+const icsDate = (s) => { const m = s.match(/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/); return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` : ''; };
+const dmyTime = (s) => { const m = s.match(/(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}` : ''; };
+
+export function category(code, desc) {
+  const c = code.trim().toUpperCase(); const d = desc.toUpperCase();
+  if (c.includes('UCSO') || d.includes('UCSO')) return 'Exame médico';
+  if (c.endsWith('LIC')) return 'Férias';
+  if (['DFD', 'DF', 'FOLGA'].includes(c)) return 'Folga';
+  if (/^H\d{3,4}$/.test(c)) return 'Assistência';
+  if (desc.includes('VOO ') || /^\d[A-Z]{3}\d*P$/.test(c) || /^YY\d+$/.test(c)) return 'Serviço de voo';
+  if (/^TP\d+$/.test(c)) return 'Posicionamento';
+  if (c.includes('SIMU')) return 'Simulador';
+  if (c === 'RIF') return 'Reunião de instrutores';
+  if (c.includes('TRAINING') || c.includes('ELEARNING')) return 'Formação';
+  return 'Outro';
+}
+
+/** Lê um iCal da escala: devolve dono, actividades (com sub-eventos) e pernas de voo com tripulação. */
+export function parseICS(text, srcName = '') {
+  const x = unfold(text);
+  const ownerM = x.match(/Tripulante\s+([\d.]+)/); const owner = ownerM ? ownerM[1] : null;
+  const acts = []; const legs = [];
+  for (const ev of x.split('BEGIN:VEVENT').slice(1)) {
+    const body = ev.split('END:VEVENT')[0];
+    const g = (k) => { const m = body.match(new RegExp('^' + k + '[^:\\n]*:(.*)$', 'm')); return m ? m[1].trim() : ''; };
+    const desc = g('DESCRIPTION').replace(/\\n/g, '\n').replace(/\\,/g, ',').replace(/\\;/g, ';');
+    const st = icsDate(g('DTSTART')); if (!st) continue;
+    const en = icsDate(g('DTEND')) || st; const code = g('SUMMARY');
+    const events = [...desc.matchAll(/EVENTO:\s*(.+?)\s*\nInicio:\s*(\d\d\/\d\d\/\d{4} \d\d:\d\d)(?::\d\d)?\s*\nFim:\s*(\d\d\/\d\d\/\d{4} \d\d:\d\d)/g)]
+      .map((m) => ({ code: m[1].trim(), start: dmyTime(m[2]), end: dmyTime(m[3]) }));
+    const org = !desc.includes('VOO ') ? (desc.match(/Origem:\s*(\w{3})/) || [])[1] || '' : '';
+    acts.push({ start: st, end: en, code, category: category(code, desc), flights: [...desc.matchAll(/VOO (\S+)/g)].map((m) => m[1]),
+      events, origin: org, info: desc.length + 100 * (desc.match(/VOO /g) || []).length, src: srcName });
+    const duty = (desc.match(/ACTIVIDADE:\s*(\S+)/) || [])[1] || '';
+    for (const blk of desc.split(/\n(?=VOO )/).slice(1)) {
+      const gg = (re) => { const m = blk.match(re); return m ? m[1].trim() : ''; };
+      const depD = gg(/Saida:\s*(\d\d\/\d\d\/\d{4})/);
+      const tm = blk.match(/Tripulacao:[ \t]*\n+([\s\S]*?)(?:\n[ \t]*\n|$)/);
+      const crew = [];
+      for (const line of tm ? tm[1].split('\n') : []) {
+        const c = line.match(/^\s*([\d.]+)\s+(\w+)\s+(.+?)\s*(\(DHC\))?\s*$/);
+        if (c) crew.push({ id: c[1], role: c[2], name: c[3].trim(), dhc: !!c[4] });
+      }
+      const me = crew.find((c) => c.id === owner);
+      if (!me) continue; // ISTOP ou perna sem o dono da escala
+      legs.push({ flight: gg(/^VOO\s+(\S+)/), date: depD ? isoFromDMY(depD) : '', dep: gg(/Origem:[ \t]*(\w{3})/),
+        dep_t: gg(/Saida:\s*\S+\s*-\s*(\d\d:\d\d)/), arr: gg(/Destino:[ \t]*(\w{3})/), arr_t: gg(/Chegada:\s*\S+\s*-\s*(\d\d:\d\d)/),
+        reg: gg(/Matricula:[ \t]*(\w*)/), duty, self_role: me.role, self_dhc: me.dhc, crew: crew.filter((c) => c.id !== owner) });
+    }
+  }
+  return { owner, acts, legs };
+}
+
+/** Junta actividades/pernas sem duplicados (fica o registo com mais informação). */
+export function mergeRoster(base, add, today = '') {
+  // dias futuros (planeado) que a nova exportação cobre: a versão nova substitui a antiga (a escala pode ter mudado)
+  if (today) {
+    const fut = new Set(add.acts.map((a) => a.start.slice(0, 10)).filter((d) => d > today));
+    if (fut.size) base = { ...base, acts: base.acts.filter((a) => !fut.has(a.start.slice(0, 10))), legs: base.legs.filter((l) => !fut.has(l.date)) };
+  }
+  const ak = (a) => a.start + '|' + a.code.toUpperCase();
+  const am = new Map(base.acts.map((a) => [ak(a), a]));
+  for (const a of add.acts) { const k = ak(a); if (!am.has(k) || a.info > am.get(k).info) am.set(k, a); }
+  const lk = (l) => `${l.date}|${l.flight}|${l.dep}`;
+  const lm = new Map(base.legs.map((l) => [lk(l), l]));
+  for (const l of add.legs) { const k = lk(l); if (!lm.has(k) || l.crew.length > lm.get(k).crew.length) lm.set(k, l); }
+  return {
+    owner: add.owner || base.owner,
+    acts: [...am.values()].sort((a, b) => a.start.localeCompare(b.start)),
+    legs: [...lm.values()].sort((a, b) => (a.date + a.dep_t).localeCompare(b.date + b.dep_t)),
+  };
+}
+
+/** Junta registos da caderneta: por chave, fica o mais completo (empate: o mais recente). */
+export function mergeLogbook(base, imp) {
+  const filled = (r) => Object.values(r).filter((v) => v !== '' && v !== 0 && v != null).length;
+  const m = new Map(base.records.map((r) => [recordKey(r), r]));
+  for (const r of imp.records) { const k = recordKey(r); if (!m.has(k) || filled(r) >= filled(m.get(k))) m.set(k, r); }
+  const records = [...m.values()].sort((a, b) => (a.date + (a.dep_t || '')).localeCompare(b.date + (b.dep_t || '')));
+  // pré-totais: os da exportação que começa mais cedo
+  const from = imp.records.length ? imp.records.map((r) => r.date).sort()[0] : null;
+  let pre = base.pre, preFrom = base.preFrom;
+  if (imp.pre && from && (!preFrom || from <= preFrom)) { pre = imp.pre; preFrom = from; }
+  return { pre, preFrom, records };
+}
+
+// ---------------- Escala exportada em "XLS" (na verdade uma tabela HTML) ----------------
+const strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).trim();
+export function parseRosterHTML(text, srcName = '') {
+  const acts = [];
+  let hdr = null;
+  for (const tr of text.match(/<tr[^>]*>[\s\S]*?<\/tr>/gi) || []) {
+    const cells = (tr.match(/<t[dh][^>]*>[\s\S]*?<\/t[dh]>/gi) || []).map(strip);
+    if (cells.includes('Actividade') && cells.includes('Data Início')) { hdr = Object.fromEntries(cells.map((c, i) => [c, i])); continue; }
+    if (!hdr) continue;
+    const g = (k) => cells[hdr[k]] ?? '';
+    const d0 = isoFromDMY(g('Data Início')), code = g('Actividade');
+    if (!d0 || !code) continue;
+    const t0 = hhmm(g('Sign On')) || '00:00';
+    const d1 = isoFromDMY(g('Data Fim')) || d0, t1 = hhmm(g('Sign Off')) || t0;
+    acts.push({ start: `${d0}T${t0}`, end: `${d1}T${t1}`, code, category: category(code, ''), flights: [], events: [], origin: '', info: 1, src: srcName });
+  }
+  return { owner: null, acts, legs: [] };
+}
+
+export const looksLikeLogbook = (rows) => rows.some((r) => String(r[0] ?? '').startsWith('Pré-Totais')) ||
+  rows.slice(0, 8).some((r) => r.some((c) => /^Tempo Total Voo/.test(String(c))));

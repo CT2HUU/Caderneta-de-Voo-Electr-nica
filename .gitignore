@@ -1,0 +1,21 @@
+# Dados pessoais: NUNCA no repositório
+*.json
+!manifest.webmanifest
+!package.json
+!lib/package.json
+!data/airports.json
+!data/land.json
+!tests/fixtures/*.json
+*.ics
+*.xls
+*.xlsx
+*.xltx
+*.pdf
+*.csv
+backup/
+dados/
+privado/
+uploads/
+caderneta-backup-*
+node_modules/
+.DS_Store

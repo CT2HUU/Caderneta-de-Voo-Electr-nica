@@ -1,0 +1,411 @@
+// Modelo: estado guardado (IndexedDB), dados derivados e cálculos das estatísticas.
+// Nada daqui sai do dispositivo, a não ser que o piloto exporte um ficheiro.
+import * as db from './db.js';
+import { recordKey, mergeLogbook, mergeRoster } from './parse.js';
+
+export const DEFAULT_TAGS = ['LVO', 'GO AROUND', 'MAYDAY', 'PANPAN', 'DIVERSION', 'RTO', 'AUTOLAND', 'MANUAL LDG', 'LINE CHECK', 'TRAINING', 'REFRESCAMENTO'];
+export const DEFAULT_SETTINGS = {
+  theme: 'system', name: '', licence: '', address: '', logbookNo: 1,
+  leaveTotal: 40, standbyLimit: 12, refDate: '',
+  tags: DEFAULT_TAGS,
+  // a primeira regra que encaixa no código da sessão ganha
+  roleRules: { REF: 'Aluno', OPC: 'Aluno', SIMUMAD: 'Instrutor', '2ATRAB': 'Instrutor', '2O06': 'Instrutor' },
+  typeMap: { '319': 'A319', '320': 'A320', '32A': 'A320', '321': 'A321', '32N': 'A320neo', '32Q': 'A321neo' },
+  // código da escala → categoria (aceita prefixo com *, ex.: "YY*"). Editável nas definições.
+  codeMap: { ISTOP: 'Outro' },
+  yyIsRequest: false, // serviços YY… contam como "a pedido das escalas"?
+  picSelf: true, anacRemarks: true, homeBases: 'LIS, OPO',
+  _t: 0,
+};
+export const CATEGORIES = ['Serviço de voo', 'Simulador', 'Formação', 'Reunião de instrutores', 'Posicionamento', 'Assistência', 'Férias', 'Folga', 'Exame médico', 'Outro'];
+export const ROLES = ['Aluno', 'Instrutor', 'Verificador'];
+
+const EMPTY = () => ({
+  logbook: { pre: null, preFrom: null, records: [] },
+  roster: { owner: null, acts: [], legs: [] },
+  edits: {}, simRoles: {}, blockNames: {}, medicals: [], imports: [],
+  settings: structuredClone(DEFAULT_SETTINGS),
+  meta: { lastBackup: '', demo: false },
+});
+export const S = EMPTY();
+const KEYS = Object.keys(EMPTY());
+
+export async function load() {
+  for (const k of KEYS) { const v = await db.get(k); if (v != null) S[k] = v; }
+  S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...S.settings };
+  invalidate();
+}
+export async function save(...keys) { for (const k of (keys.length ? keys : KEYS)) await db.set(k, S[k]); invalidate(); }
+export async function wipe() { await db.clear(); Object.assign(S, EMPTY()); invalidate(); }
+export const hasData = () => S.logbook.records.length > 0 || S.roster.acts.length > 0;
+export const stamp = () => Date.now();
+export const val = (x) => (x && typeof x === 'object' ? x.v : x);
+
+// ---------- datas / horas ----------
+export const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+export const ref = () => S.settings.refDate || todayISO();
+export const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export const addMonths = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
+export const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5);
+export const hm = (m) => (m == null || m === '' ? '' : `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`);
+export const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+export const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '');
+export const minsBetween = (a, b) => Math.max(0, (new Date(b + ':00Z') - new Date(a + ':00Z')) / 60000);
+
+export function periods() {
+  const r = ref(), y = r.slice(0, 4);
+  return [
+    { id: '90d', label: '90 dias', from: addDays(r, -90) },
+    { id: '6m', label: '6 meses', from: addMonths(r, -6) },
+    { id: 'ytd', label: 'Este ano', from: `${+y - 1}-12-31` },
+    { id: '12m', label: '12 meses', from: addMonths(r, -12) },
+    { id: '3a', label: '3 anos', from: addMonths(r, -36) },
+    { id: 'all', label: 'Sempre', from: '0000-00-00' },
+  ].map((p) => ({ ...p, to: r }));
+}
+export const inP = (d, p) => d > p.from && d <= p.to;
+
+// ---------- feriados nacionais (PT) ----------
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+}
+const HCACHE = new Map();
+export function holidays(y) {
+  if (HCACHE.has(y)) return HCACHE.get(y);
+  const e = easter(y), p = (m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  let hs = [[p(1, 1), 'Ano Novo'], [addDays(e, -2), 'Sexta-feira Santa'], [e, 'Páscoa'], [p(4, 25), 'Dia da Liberdade'], [p(5, 1), 'Dia do Trabalhador'],
+    [addDays(e, 60), 'Corpo de Deus'], [p(6, 10), 'Dia de Portugal'], [p(8, 15), 'Assunção de Nossa Senhora'], [p(10, 5), 'Implantação da República'],
+    [p(11, 1), 'Todos os Santos'], [p(12, 1), 'Restauração da Independência'], [p(12, 8), 'Imaculada Conceição'], [p(12, 25), 'Natal']];
+  if (y >= 2013 && y <= 2015) hs = hs.filter(([, n]) => !['Corpo de Deus', 'Implantação da República', 'Todos os Santos', 'Restauração da Independência'].includes(n));
+  const m = new Map(hs.sort()); HCACHE.set(y, m); return m;
+}
+export const holidayName = (iso) => (iso ? holidays(+iso.slice(0, 4)).get(iso) || '' : '');
+
+export const regFmt = (r) => { r = (r || '').trim().toUpperCase(); return !r || r.includes('-') || r.length < 3 ? r : r.slice(0, 2) + '-' + r.slice(2); };
+export function codeCategory(code, fallback) {
+  const m = S.settings.codeMap || {}; const c = (code || '').toUpperCase();
+  for (const [k, v] of Object.entries(m)) {
+    const K = k.trim().toUpperCase(); if (!K || !v) continue;
+    if (K.endsWith('*') ? c.startsWith(K.slice(0, -1)) : c === K) return v;
+  }
+  return fallback;
+}
+
+// ---------- dados derivados (em cache até mudar algo) ----------
+let cache = null;
+export const invalidate = () => { cache = null; };
+
+export function derived() {
+  if (cache && cache.ref === ref()) return cache;
+  const R = ref(), st = S.settings;
+  const recs = [...S.logbook.records].sort((a, b) => (a.date + (a.dep_t || '')).localeCompare(b.date + (b.dep_t || '')));
+  const imported = recs.filter((r) => r.src !== 'manual');
+  const lo = imported.length ? imported[0].date : '9999', hi = imported.length ? imported[imported.length - 1].date : '0000';
+
+  const acts = S.roster.acts.map((a) => ({ ...a, category: codeCategory(a.code, a.category), date: a.start.slice(0, 10) }))
+    .map((a) => ({ ...a, done: a.date <= R, mins: (a.events || []).length ? a.events.reduce((s, e) => s + minsBetween(e.start, e.end), 0) : minsBetween(a.start, a.end) }));
+  const offDays = new Map();
+  for (const a of acts) if (a.category === 'Folga' || a.category === 'Férias') if (!offDays.has(a.date)) offDays.set(a.date, a.category);
+  const legs = S.roster.legs;
+  const legFor = (r) => legs.find((l) => !l.self_dhc && l.dep === r.dep && l.arr === r.arr && Math.abs(daysBetween(l.date, r.date)) <= 1);
+  const crewOf = (l) => (l ? {
+    flightNo: l.flight, duty: l.duty, leg: l,
+    pilots: l.crew.filter((c) => !c.dhc && ['CPT', 'OPT'].includes(c.role)).map((c) => c.name),
+    chiefs: l.crew.filter((c) => !c.dhc && ['CCB', 'SCB'].includes(c.role)).map((c) => c.name),
+  } : {});
+
+  const items = [];
+  for (const r of recs) {
+    const key = recordKey(r);
+    const base = { key, date: r.date, obs: r.dov_obs || '', edit: S.edits[key] || {}, holiday: holidayName(r.date), off: offDays.get(r.date) || '', manual: r.src === 'manual', raw: r };
+    if (r.kind === 'FSTD') items.push({ ...base, kind: 'FSTD', fstdType: r.fstd_type, fstd: r.fstd });
+    else items.push({ ...base, kind: 'FLT', dep: r.dep, arr: r.arr, depT: r.dep_t, arrT: r.arr_t, model: st.typeMap[r.type_code] || r.type_code,
+      reg: regFmt(r.reg), total: r.total || 0, night: r.night || 0, ifr: r.ifr || 0, pic: r.pic || 0, cop: r.cop || 0, dual: r.dual || 0, instr: r.instr || 0,
+      se: r.se || 0, me: r.me || 0, mp: r.mp || 0, toD: r.to_d || 0, toN: r.to_n || 0, ldgD: r.ldg_d || 0, ldgN: r.ldg_n || 0, ...crewOf(legFor(r)) });
+  }
+  const regModel = Object.fromEntries(items.filter((i) => i.kind === 'FLT').map((i) => [i.reg, i.model]));
+  // voos da escala só fora do período coberto pela caderneta e só se já aconteceram (feito, não planeado)
+  for (const l of legs) {
+    if (l.self_dhc || !l.date || l.date > R || (l.date >= lo && l.date <= hi)) continue;
+    const key = `E|${l.date}|${l.flight}|${l.dep}`;
+    items.push({ key, kind: 'ESC', date: l.date, dep: l.dep, arr: l.arr, depT: l.dep_t, arrT: l.arr_t, reg: regFmt(l.reg), model: regModel[regFmt(l.reg)] || '',
+      obs: 'Da escala (horas locais programadas, sem caderneta)', edit: S.edits[key] || {}, holiday: holidayName(l.date), off: offDays.get(l.date) || '', ...crewOf(l) });
+  }
+  items.sort((a, b) => (a.date + (a.depT || '')).localeCompare(b.date + (b.depT || '')));
+  for (const i of items) {
+    i.isFlight = i.kind !== 'FSTD';
+    i.tags = i.edit.tags || [];
+    i.remarks = i.edit.remarks || '';
+    i.folga = i.edit.folga ?? i.off === 'Folga';
+    i.ferias = i.edit.ferias ?? i.off === 'Férias';
+    i.pedido = i.edit.pedido ?? (!!st.yyIsRequest && /^YY/i.test(i.duty || ''));
+    i.done = i.date <= R;
+  }
+  // assistência activada = há um serviço no mesmo dia (ou que começa dentro da janela)
+  const svc = ['Serviço de voo', 'Formação', 'Simulador', 'Posicionamento', 'Reunião de instrutores'];
+  for (const a of acts) if (a.category === 'Assistência')
+    a.activated = (acts.find((o) => o !== a && svc.includes(o.category) && (o.date === a.date || (o.start >= a.start && o.start <= a.end))) || {}).code || '';
+  cache = { ref: R, items, acts, lo, hi };
+  return cache;
+}
+
+// ---------- estatísticas de voo ----------
+const sum = (arr, k) => arr.reduce((s, i) => s + (i[k] || 0), 0);
+export function flightStats(p) {
+  const { items } = derived();
+  const f = items.filter((i) => i.isFlight && inP(i.date, p));
+  const flt = f.filter((i) => i.kind === 'FLT');
+  const fstd = items.filter((i) => i.kind === 'FSTD' && inP(i.date, p));
+  const byTotal = flt.filter((i) => i.total > 0).sort((a, b) => a.total - b.total || a.date.localeCompare(b.date));
+  const ops = new Map(), routes = new Map(), regs = new Map(), models = new Map();
+  const bump = (m, k, i, extra) => { const o = m.get(k) || { n: 0, last: '', mins: 0, ...extra }; o.n++; o.mins += i.total || 0; if (i.date > o.last) o.last = i.date; m.set(k, o); return o; };
+  for (const i of f) {
+    bump(ops, i.dep, i, { dep: 0, arr: 0 }).dep++;
+    bump(ops, i.arr, i, { dep: 0, arr: 0 }).arr++;
+    const rk = [i.dep, i.arr].sort().join('-'); const ro = bump(routes, rk, i, { a: i.dep, b: i.arr, esc: 0 }); if (i.kind === 'ESC') ro.esc++;
+    if (i.reg) { const o = bump(regs, i.reg, i, { model: i.model }); if (i.model) o.model = i.model; }
+    if (i.model) bump(models, i.model, i);
+  }
+  return {
+    flights: f.length, fromLogbook: flt.length, fromRoster: f.length - flt.length,
+    total: sum(flt, 'total'), night: sum(flt, 'night'), ifr: sum(flt, 'ifr'), pic: sum(flt, 'pic'), cop: sum(flt, 'cop'), instr: sum(flt, 'instr'), dual: sum(flt, 'dual'),
+    to: sum(flt, 'toD') + sum(flt, 'toN'), ldg: sum(flt, 'ldgD') + sum(flt, 'ldgN'), ldgN: sum(flt, 'ldgN'),
+    fstdN: fstd.length, fstdMins: sum(fstd, 'fstd'),
+    longest: byTotal[byTotal.length - 1], shortest: byTotal[0],
+    holidays: f.filter((i) => i.holiday), tagCount: countTags(items.filter((i) => inP(i.date, p))),
+    flags: { folga: f.filter((i) => i.folga).length, ferias: f.filter((i) => i.ferias).length, pedido: f.filter((i) => i.pedido).length },
+    ops, routes, regs, models, list: f,
+  };
+}
+function countTags(list) {
+  const m = new Map();
+  for (const i of list) for (const t of i.tags) m.set(t, (m.get(t) || 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+/** Recência FCL.060: 3 descolagens e 3 aterragens nos últimos 90 dias. */
+export function recency90() {
+  const R = ref(), from = addDays(R, -90);
+  const f = derived().items.filter((i) => i.kind === 'FLT' && i.date > from && i.date <= R);
+  // data em que a recência caduca: 90 dias depois da 3.ª aterragem mais recente
+  const ldgDates = []; for (const i of [...f].reverse()) for (let k = 0; k < i.ldgD + i.ldgN; k++) ldgDates.push(i.date);
+  return { to: sum(f, 'toD') + sum(f, 'toN'), ldg: sum(f, 'ldgD') + sum(f, 'ldgN'), until: ldgDates[2] ? addDays(ldgDates[2], 90) : '' };
+}
+
+// ---------- últimas vezes ----------
+export function lastTimes() {
+  const { items, acts } = derived(); const R = ref(); const y0 = R.slice(0, 4) + '-01-01';
+  const sims = simSessions().sess.filter((s) => s.done);
+  const it = (label, fn, det) => {
+    const m = items.filter((i) => i.date <= R && fn(i)); const last = m[m.length - 1];
+    return { label, date: last?.date || '', detail: last ? det?.(last) ?? describe(last) : '', year: m.filter((i) => i.date >= y0).length, all: m.length };
+  };
+  const ac = (label, fn, det) => {
+    const m = acts.filter((a) => a.done && fn(a)); const last = m[m.length - 1];
+    return { label, date: last?.date || '', detail: last ? det?.(last) ?? last.code : '', year: m.filter((a) => a.date >= y0).length, all: m.length };
+  };
+  const ss = (label, fn) => {
+    const m = sims.filter(fn); const last = m[m.length - 1];
+    return { label, date: last?.date || '', detail: last ? `${last.code}${last.role ? ' · ' + last.role : ''}` : '', year: m.filter((s) => s.date >= y0).length, all: m.length };
+  };
+  const tag = (t) => (i) => i.tags.includes(t);
+  return [
+    it('Voo', (i) => i.isFlight),
+    it('Voo em feriado', (i) => i.isFlight && i.holiday, (i) => `${describe(i)} · ${i.holiday}`),
+    it('Serviço em dia de folga', (i) => i.folga), it('Serviço em férias', (i) => i.ferias), it('A pedido das escalas', (i) => i.pedido),
+    it('Simulador (caderneta)', (i) => i.kind === 'FSTD'),
+    ss('Simulador como instrutor', (s) => s.role === 'Instrutor'), ss('Simulador como verificador', (s) => s.role === 'Verificador'), ss('Simulador como aluno', (s) => s.role === 'Aluno'),
+    it('Refrescamento', (i) => /refresher/i.test(i.obs) || i.tags.some((t) => /REFRESC/i.test(t))),
+    it('Proficiency check (OPC/PC)', (i) => /checking|\bOPC\b|\bPC\d/i.test(i.obs)),
+    it('Line check', tag('LINE CHECK')), it('Go around', tag('GO AROUND')), it('LVO', tag('LVO')), it('MAYDAY', tag('MAYDAY')), it('PANPAN', tag('PANPAN')),
+    ac('Exame médico (escala)', (a) => a.category === 'Exame médico'),
+    ac('Reunião de instrutores (RIF)', (a) => a.category === 'Reunião de instrutores'),
+    ac('eLearning', (a) => /elearning/i.test(a.code)), ac('Ground training', (a) => /ground/i.test(a.code)),
+    ac('Assistência', (a) => a.category === 'Assistência', (a) => a.code + (a.activated ? ` · activada (${a.activated})` : ' · não activada')),
+    ac('Férias', (a) => a.category === 'Férias'),
+  ];
+}
+export const describe = (i) => (i.kind === 'FSTD' ? `FSTD ${i.fstdType || ''} ${hm(i.fstd)}`.trim() : `${i.dep}–${i.arr}${i.reg ? ' · ' + i.reg : ''}${i.total ? ' · ' + hm(i.total) : ''}`);
+
+// ---------- tripulação ----------
+export function crewRanking(p) {
+  const R = ref(); const groups = { Pilotos: new Map(), 'Chefes de cabine': new Map(), Cabine: new Map() };
+  const g = { CPT: 'Pilotos', OPT: 'Pilotos', CCB: 'Chefes de cabine', SCB: 'Chefes de cabine', CAB: 'Cabine' };
+  for (const l of S.roster.legs) {
+    if (l.self_dhc || !l.date || l.date > R || !inP(l.date, p)) continue; // DHC não conta; planeado não conta
+    for (const c of l.crew) {
+      if (c.dhc || !g[c.role]) continue;
+      const m = groups[g[c.role]]; const o = m.get(c.id) || { name: c.name, role: c.role, n: 0, last: '' }; o.n++; if (l.date > o.last) o.last = l.date; m.set(c.id, o);
+    }
+  }
+  return Object.fromEntries(Object.entries(groups).map(([k, m]) => [k, [...m.values()].sort((a, b) => b.n - a.n || b.last.localeCompare(a.last))]));
+}
+
+// ---------- férias ----------
+export function leave(year) {
+  const { acts } = derived(); const R = ref(); const y = String(year || R.slice(0, 4));
+  const lv = acts.filter((a) => a.category === 'Férias');
+  const inY = lv.filter((a) => a.date.startsWith(y));
+  const codes = [...new Set(lv.map((a) => a.code))].sort();
+  const byCode = codes.map((c) => ({ code: c, done: inY.filter((a) => a.code === c && a.done).length, planned: inY.filter((a) => a.code === c && !a.done).length }));
+  const done = inY.filter((a) => a.done).length, planned = inY.length - done;
+  const total = +S.settings.leaveTotal || 0;
+  const blocks = [];
+  const actDays = new Set(acts.map((a) => a.date));
+  for (const a of lv) {
+    const b = blocks[blocks.length - 1];
+    const gap = b ? daysBetween(b.to, a.date) : 0;
+    const hole = gap === 2 && !actDays.has(addDays(b.to, 1)); // dia sem nada em nenhuma escala
+    if (b && b.code === a.code && (gap === 1 || hole)) { b.days += 1; b.to = a.date; b.planned = b.planned && !a.done; } else blocks.push({ code: a.code, from: a.date, to: a.date, days: 1, planned: !a.done });
+  }
+  const years = [...new Set(lv.map((a) => a.date.slice(0, 4)))].sort().reverse()
+    .map((yy) => ({ year: yy, done: lv.filter((a) => a.date.startsWith(yy) && a.done).length, planned: lv.filter((a) => a.date.startsWith(yy) && !a.done).length }));
+  const last = lv.filter((a) => a.done).pop();
+  return { year: y, total, done, planned, remaining: total - done - planned, byCode, blocks: blocks.reverse(), years, last: last?.date || '' };
+}
+
+// ---------- assistências ----------
+export function standbys(year) {
+  const { acts } = derived(); const y = String(year || ref().slice(0, 4));
+  const all = acts.filter((a) => a.category === 'Assistência');
+  const done = all.filter((a) => a.done);
+  const yr = done.filter((a) => a.date.startsWith(y));
+  const act = yr.filter((a) => a.activated).length;
+  const lim = +S.settings.standbyLimit || 0;
+  return { year: y, limit: lim, done: yr.length, activated: act, pct: yr.length ? act / yr.length : null, remaining: lim - yr.length,
+    planned: all.filter((a) => !a.done && a.date.startsWith(y)).length,
+    allDone: done.length, allAct: done.filter((a) => a.activated).length, list: [...all].reverse() };
+}
+
+// ---------- exames médicos ----------
+export function medicals() {
+  const { acts } = derived();
+  const fromRoster = acts.filter((a) => a.category === 'Exame médico').map((a) => ({ id: 'r|' + a.start, date: a.date, note: a.code, src: 'escala', done: a.done }));
+  const manual = (S.medicals || []).map((m) => ({ ...m, src: 'manual', done: m.date <= ref() }));
+  const list = [...fromRoster, ...manual].sort((a, b) => b.date.localeCompare(a.date));
+  const last = list.find((m) => m.done);
+  const next = (S.medicals || []).filter((m) => m.expiry).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return { list, last, expiry: next?.expiry || '' };
+}
+
+// ---------- formação (eLearning / ground / RIF) ----------
+export const TRAINING = [['eLearning', (a) => /elearning/i.test(a.code)], ['Ground training', (a) => /ground/i.test(a.code)], ['RIF (reunião de instrutores)', (a) => a.category === 'Reunião de instrutores']];
+export function trainingHours(p) {
+  const { acts } = derived();
+  return TRAINING.map(([label, fn]) => {
+    const m = acts.filter((a) => a.done && fn(a) && inP(a.date, p));
+    return { label, mins: m.reduce((s, a) => s + a.mins, 0), n: m.length, last: m.length ? m[m.length - 1].date : '' };
+  });
+}
+
+// ---------- simulador ----------
+export function simSessions() {
+  const { acts } = derived(); const rules = S.settings.roleRules || {};
+  const sess = [];
+  for (const a of acts.filter((x) => x.category === 'Simulador')) {
+    for (const e of ((a.events || []).length ? a.events : [{ code: a.code, start: a.start, end: a.end }])) {
+      const code = e.code.replace(/^SIMU\s+/, ''); const date = e.start.slice(0, 10); const key = `${date}|${code}`;
+      const rule = Object.entries(rules).find(([pat]) => pat && code.toUpperCase().includes(pat.toUpperCase()));
+      const set = val(S.simRoles[key]);
+      sess.push({ key, date, code, mins: minsBetween(e.start, e.end), role: set || (rule ? rule[1] : ''), auto: !set && !!rule, done: a.done, start: e.start });
+    }
+  }
+  const blocks = [];
+  for (const s of sess) {
+    const b = blocks[blocks.length - 1];
+    if (b && daysBetween(b.to, s.date) <= 3) { b.to = s.date; b.sess.push(s); } else blocks.push({ from: s.date, to: s.date, sess: [s] });
+  }
+  const homes = (S.settings.homeBases || '').toUpperCase().split(/[\s,;]+/).filter(Boolean);
+  const pos = acts.filter((a) => a.category === 'Posicionamento');
+  for (const b of blocks) {
+    b.codes = [...new Set(b.sess.map((s) => s.code))];
+    b.mins = b.sess.reduce((t, s) => t + s.mins, 0);
+    b.done = b.sess.every((s) => s.done);
+    const p = pos.find((a) => { const d = daysBetween(b.to, a.date); return d >= 0 && d <= 1 && a.origin && !homes.includes(a.origin); });
+    b.where = p ? p.origin : '';
+    const j = b.codes.join(' ').toUpperCase();
+    b.name = val(S.blockNames[b.from]) || (j.includes('SIMUMAD') ? 'Curso (SIMUMAD)' : j.includes('REF') ? 'Refrescamento' : j.includes('OPC') ? 'Recorrente (OPC/PC)' : '');
+    b.roles = ROLES.map((r) => [r, b.sess.filter((s) => s.role === r).length]).filter(([, n]) => n);
+  }
+  return { sess, blocks: blocks.reverse() };
+}
+export function simSummary(p) {
+  const s = simSessions().sess.filter((x) => x.done && inP(x.date, p));
+  return [...ROLES, ''].map((r) => ({ role: r || 'Por classificar', n: s.filter((x) => x.role === r).length, mins: s.filter((x) => x.role === r).reduce((t, x) => t + x.mins, 0) }));
+}
+
+// ---------- planeado e feriados ----------
+export function planned() {
+  const { acts } = derived();
+  return acts.filter((a) => !a.done && a.category !== 'Folga').map((a) => {
+    const legs = S.roster.legs.filter((l) => a.flights.includes(l.flight) && l.date >= a.date && l.date <= a.end.slice(0, 10));
+    return { ...a, detail: legs.map((l) => `${l.dep}–${l.arr}`).join(' · ') || (a.events || []).map((e) => e.code).filter((v, i, x) => x.indexOf(v) === i).join(', ') };
+  });
+}
+export function holidayList() {
+  const { items, acts } = derived(); const R = ref();
+  const ys = new Set([...items.map((i) => i.date.slice(0, 4)), ...acts.map((a) => a.date.slice(0, 4))]);
+  const out = [];
+  for (const y of [...ys].sort().reverse()) {
+    for (const [d, name] of [...holidays(+y).entries()].reverse()) {
+      const fl = items.filter((i) => i.isFlight && i.date === d);
+      const what = [...new Set(acts.filter((a) => a.date === d).map((a) => a.code))];
+      if (!fl.length && !what.length) continue;
+      out.push({ date: d, name, flights: fl, what, done: d <= R });
+    }
+  }
+  return out;
+}
+
+// ---------- importação e cópias de segurança ----------
+export async function importLogbook(parsed, file) {
+  S.logbook = mergeLogbook(S.logbook, parsed);
+  S.imports.unshift({ id: stamp(), at: new Date().toISOString(), file, kind: 'Caderneta', n: parsed.records.length,
+    from: parsed.records[0]?.date || '', to: parsed.records[parsed.records.length - 1]?.date || '' });
+  await save('logbook', 'imports');
+}
+export async function importRoster(parsed, file) {
+  S.roster = mergeRoster(S.roster, parsed, ref());
+  const ds = parsed.acts.map((a) => a.start.slice(0, 10)).sort();
+  S.imports.unshift({ id: stamp(), at: new Date().toISOString(), file, kind: 'Escala', n: parsed.acts.length, from: ds[0] || '', to: ds[ds.length - 1] || '' });
+  await save('roster', 'imports');
+}
+
+export const BACKUP_APP = 'caderneta-voo';
+export function backupObject(template) {
+  const data = Object.fromEntries(KEYS.map((k) => [k, S[k]]));
+  return { app: BACKUP_APP, version: 1, exported: new Date().toISOString(), data, template: template || null };
+}
+const newer = (a, b) => ((b?.t || 0) >= (a?.t || 0) ? b : a);
+function mergeStamped(a = {}, b = {}) { const o = { ...a }; for (const [k, v] of Object.entries(b)) o[k] = k in o ? newer(o[k], v) : v; return o; }
+const unionBy = (a = [], b = [], key) => { const m = new Map(a.map((x) => [key(x), x])); for (const x of b) if (!m.has(key(x)) || (x.t || 0) >= (m.get(key(x)).t || 0)) m.set(key(x), x); return [...m.values()]; };
+
+/** Junta (ou substitui) o estado com uma cópia de segurança. Devolve um resumo. */
+export async function restore(bk, mode = 'merge') {
+  if (!bk || bk.app !== BACKUP_APP || !bk.data) throw new Error('Este ficheiro não é uma cópia de segurança da Caderneta.');
+  const d = bk.data;
+  if (mode === 'replace') {
+    Object.assign(S, EMPTY(), d); S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings };
+  } else {
+    if (d.logbook) {
+      const pre = S.logbook.pre, preFrom = S.logbook.preFrom;
+      S.logbook = mergeLogbook(S.logbook, d.logbook);
+      // pré-totais: os que começam mais cedo; se iguais, os da cópia
+      if (d.logbook.pre && (!preFrom || (d.logbook.preFrom || '') <= preFrom)) { S.logbook.pre = d.logbook.pre; S.logbook.preFrom = d.logbook.preFrom; } else { S.logbook.pre = pre; S.logbook.preFrom = preFrom; }
+      // registos manuais apagados não ressuscitam se a versão local for mais nova: simplificação — união
+    }
+    if (d.roster) S.roster = mergeRoster(S.roster, d.roster);
+    S.edits = mergeStamped(S.edits, d.edits);
+    S.simRoles = mergeStamped(S.simRoles, d.simRoles);
+    S.blockNames = mergeStamped(S.blockNames, d.blockNames);
+    S.medicals = unionBy(S.medicals, d.medicals, (m) => m.id);
+    S.imports = unionBy(S.imports, d.imports, (m) => m.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
+    if ((d.settings?._t || 0) > (S.settings._t || 0)) S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings };
+  }
+  S.meta = { ...S.meta, demo: !!d.meta?.demo && mode === 'replace' };
+  await save();
+  return { records: S.logbook.records.length, acts: S.roster.acts.length, edits: Object.keys(S.edits).length };
+}

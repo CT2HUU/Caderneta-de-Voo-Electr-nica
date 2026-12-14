@@ -1,0 +1,515 @@
+// Interface da Caderneta de Voo (PWA). Tudo corre no dispositivo; nada é enviado para servidores.
+import * as M from './model.js';
+import { S, hm, dmy, dm } from './model.js';
+import * as IO from './io.js';
+import * as A from './anac.js';
+import * as db from './db.js';
+import { loadGeo, drawMap, airport } from './map.js';
+import { demoState } from './demo.js';
+import { recordKey } from './parse.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const view = $('#view'), dlg = $('#dlg');
+const UI = JSON.parse(localStorage.getItem('ui') || '{}'); // só preferências de interface (sem dados pessoais)
+UI.period ||= '12m'; UI.esc ||= 'ferias'; UI.vf ||= 'all';
+const saveUI = () => localStorage.setItem('ui', JSON.stringify(UI));
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const wd = (iso) => WD[new Date(iso + 'T12:00:00Z').getUTCDay()];
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+const RED = ['MAYDAY', 'PANPAN', 'RTO', 'DIVERSION'], AMBER = ['GO AROUND', 'LVO'];
+const tagHTML = (t) => `<span class="tag ${RED.includes(t) ? 'red' : AMBER.includes(t) ? 'amber' : ''}">${esc(t)}</span>`;
+
+function toast(msg, ms = 3200) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+function applyTheme() {
+  const t = S.settings.theme || 'system'; localStorage.setItem('theme', t);
+  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0c1320' : '#f4f6fa'));
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+const period = () => M.periods().find((p) => p.id === UI.period) || M.periods()[3];
+const periodChips = () => `<div class="chips">${M.periods().map((p) => `<button class="chip ${p.id === UI.period ? 'on' : ''}" data-act="period" data-id="${p.id}">${p.label}</button>`).join('')}</div>`;
+const card = (title, body, extra = '') => `<section class="card"><h2>${title}<span class="sp"></span>${extra}</h2>${body}</section>`;
+const kpi = (v, l) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
+const expandable = (id, rows, n = 10) => {
+  const open = UI['x_' + id];
+  return `<ul class="list">${(open ? rows : rows.slice(0, n)).join('')}</ul>${rows.length > n ? `<button class="more" data-act="expand" data-id="${id}">${open ? 'Mostrar menos' : `Ver todos (${rows.length})`}</button>` : ''}`;
+};
+
+// ------------------------------------------------------------------ RESUMO
+function viewResumo() {
+  if (!M.hasData()) return emptyState();
+  const p = period(); const st = M.flightStats(p); const rc = M.recency90();
+  const maxOps = Math.max(1, ...[...st.ops.values()].map((o) => o.n));
+  const ap = [...st.ops.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([c, o], i) => {
+    const A = airport(c);
+    return `<li class="row"><span class="n">${i + 1}</span><span><b>${c}</b> <small>${esc(A ? `${A.c} · ${A.n}` : '')} · ${o.dep} part. / ${o.arr} cheg. · última ${dm(o.last)}</small><div class="bar" style="width:${(100 * o.n / maxOps).toFixed(0)}%"></div></span><span class="v">${o.n}</span></li>`;
+  });
+  const regs = [...st.regs.entries()].sort((a, b) => b[1].n - a[1].n || b[1].last.localeCompare(a[1].last)).map(([r, o], i) =>
+    `<li class="row"><span class="n">${i + 1}</span><span><b>${esc(r)}</b> <small>${esc(o.model || '')} · última ${dmy(o.last)}</small></span><span class="v">${o.n}<small>${hm(o.mins)}</small></span></li>`);
+  const models = [...st.models.entries()].sort((a, b) => b[1].n - a[1].n).map(([m, o]) =>
+    `<li class="row"><span class="n"></span><span><b>${esc(m)}</b> <small>última ${dmy(o.last)}</small></span><span class="v">${o.n}<small>${hm(o.mins)}</small></span></li>`);
+  const fl = (i) => (i ? `<b>${hm(i.total)}</b> <span class="muted">${i.dep}–${i.arr} · ${dmy(i.date)} · ${esc(i.reg)}</span>` : '—');
+  const tr = M.trainingHours(p); const sim = M.simSummary(p);
+  const crew = M.crewRanking(p);
+  const crewHTML = Object.entries(crew).map(([g, l]) => `<h3>${g}</h3>` + (l.length ? expandable('crew' + g, l.map((c, i) => `<li class="row"><span class="n">${i + 1}</span><span>${esc(c.name)} <small>${c.role} · último ${dmy(c.last)}</small></span><span class="v">${c.n}</span></li>`), 5) : '<p class="muted small">Sem dados da escala (iCal) neste período.</p>')).join('');
+  const lt = M.lastTimes();
+  return `${banner()}${periodChips()}
+  ${card(`${p.label} <span class="muted small">${p.id === 'all' ? '' : 'desde ' + dmy(M.addDays(p.from, 1))}</span>`, `<div class="kpis">
+    ${kpi(st.flights, 'voos' + (st.fromRoster ? ` <small>(${st.fromRoster} só escala)</small>` : ''))}${kpi(hm(st.total), 'horas de voo')}
+    ${kpi(st.ldg, 'aterragens' + (st.ldgN ? ` (${st.ldgN} noite)` : ''))}${kpi(st.fstdN ? `${st.fstdN} <small>· ${hm(st.fstdMins)}</small>` : '0', 'sessões FSTD')}</div>
+    <div class="kv" style="margin-top:12px"><span>Noite</span><span>${hm(st.night)}</span><span>IFR</span><span>${hm(st.ifr)}</span><span>PIC</span><span>${hm(st.pic)}</span>
+    <span>Co-piloto</span><span>${hm(st.cop)}</span><span>Instrutor</span><span>${hm(st.instr)}</span><span>Descolagens</span><span>${st.to}</span>
+    <span>Voos em feriado</span><span>${st.holidays.length}</span><span>Em folga · em férias · a pedido</span><span>${st.flags.folga} · ${st.flags.ferias} · ${st.flags.pedido}</span></div>`)}
+  ${card('Recência (90 dias)', `<div class="kv"><span>Descolagens</span><span class="${rc.to >= 3 ? 'ok' : 'bad'}">${rc.to}</span><span>Aterragens</span><span class="${rc.ldg >= 3 ? 'ok' : 'bad'}">${rc.ldg}</span>
+    <span>3 aterragens válidas até</span><span>${rc.until ? dmy(rc.until) : '—'}</span></div><p class="note">FCL.060(b): 3 descolagens e 3 aterragens nos últimos 90 dias (não contabiliza simulador).</p>`)}
+  ${card('Voo mais longo e mais curto', `<div class="kv" style="grid-template-columns:auto 1fr"><span>Mais longo</span><span>${fl(st.longest)}</span><span>Mais curto</span><span>${fl(st.shortest)}</span></div>`)}
+  ${card(`Aeroportos <span class="muted small">${st.ops.size}</span>`, ap.length ? expandable('ap', ap, 10) : '<p class="muted">Sem voos neste período.</p>')}
+  ${card(`Aviões <span class="muted small">${st.regs.size} matrículas</span>`, (regs.length ? expandable('regs', regs, 8) : '<p class="muted">—</p>') + (models.length ? `<h3>Modelos</h3><ul class="list">${models.join('')}</ul>` : ''))}
+  ${card('Tags', st.tagCount.length ? `<ul class="list">${st.tagCount.map(([t, n]) => `<li class="row"><span></span><span>${tagHTML(t)}</span><span class="v">${n}</span></li>`).join('')}</ul>` : '<p class="muted small">Nenhum voo com tags neste período. Abra um voo para lhe juntar LVO, GO AROUND, MAYDAY…</p>')}
+  ${card('Simulador e formação', `<table class="t"><tr><th>Simulador</th><th>Sessões</th><th>Horas</th></tr>${sim.map((s) => `<tr><td>${s.role}</td><td>${s.n}</td><td>${hm(s.mins)}</td></tr>`).join('')}</table>
+    <table class="t" style="margin-top:10px"><tr><th>Formação</th><th>Dias</th><th>Horas</th></tr>${tr.map((x) => `<tr><td>${x.label}</td><td>${x.n}</td><td>${hm(x.mins)}</td></tr>`).join('')}</table>`)}
+  ${card('Com quem mais voei', crewHTML + '<p class="note">Fonte: escala iCal. Posicionamentos (DHC) não contam.</p>')}
+  ${card('Últimas vezes', `<table class="t"><tr><th></th><th>Última</th><th>Ano</th><th>Total</th></tr>${lt.map((x) => `<tr><td>${x.label}${x.detail ? `<br><small class="muted">${esc(x.detail)}</small>` : ''}</td><td>${x.date ? dm(x.date) : '—'}</td><td>${x.year}</td><td>${x.all}</td></tr>`).join('')}</table>`)}`;
+}
+
+function banner() {
+  if (S.meta?.demo) return `<div class="banner"><span>Está a ver <b>dados de demonstração</b> (inventados).</span><button class="btn" data-act="cleardemo">Apagar</button></div>`;
+  const lb = S.meta?.lastBackup; const days = lb ? M.daysBetween(lb.slice(0, 10), M.todayISO()) : null;
+  if (M.hasData() && (days === null || days > 30)) return `<div class="banner"><span>${days === null ? 'Ainda não fez nenhuma cópia de segurança.' : `Última cópia de segurança há ${days} dias.`}</span><a class="btn" href="#mais">Fazer</a></div>`;
+  return '';
+}
+
+function emptyState() {
+  return `<section class="card empty"><h2>Bem-vindo à caderneta</h2>
+  <p>Importe a <b>Caderneta de Voo</b> (XLS) e as <b>Escalas</b> (iCal ou XLS) exportadas do PortalDOV. Pode escolher vários ficheiros de uma vez; escalas que se sobrepõem não ficam duplicadas.</p>
+  <div class="btns" style="justify-content:center"><button class="btn primary" data-act="import">Importar ficheiros</button><button class="btn" data-act="restore">Restaurar cópia</button></div>
+  <p class="note">Os dados ficam guardados só neste dispositivo. Para ter o mesmo no PC e no telemóvel, exporte uma cópia de segurança num e importe-a no outro.</p>
+  <button class="more" data-act="demo">Experimentar com dados de demonstração</button></section>`;
+}
+
+// ------------------------------------------------------------------ VOOS
+function viewVoos() {
+  if (!M.hasData()) return emptyState();
+  const { items } = M.derived();
+  const q = (UI.q || '').trim().toUpperCase();
+  const F = { all: () => true, flt: (i) => i.isFlight, fstd: (i) => i.kind === 'FSTD', tags: (i) => i.tags.length || i.remarks, hol: (i) => i.holiday, flags: (i) => i.folga || i.ferias || i.pedido, esc: (i) => i.kind === 'ESC' };
+  const list = items.filter((i) => i.done && (F[UI.vf] || F.all)(i)).filter((i) => !q || [i.dep, i.arr, i.reg, i.model, i.fstdType, i.obs, i.remarks, i.flightNo, i.date, dmy(i.date), ...(i.tags || []), ...(i.pilots || []), ...(i.chiefs || [])].join(' ').toUpperCase().includes(q)).reverse();
+  const lim = UI.vlim || 150;
+  let html = `${banner()}<div class="search"><input type="search" id="q" placeholder="Procurar (aeroporto, matrícula, tag, nome…)" value="${esc(UI.q || '')}"><button class="btn" data-act="addflight" title="Juntar voo à mão">+</button></div>
+  <div class="seg">${[['all', 'Todos'], ['flt', 'Voos'], ['fstd', 'Simulador'], ['tags', 'Com tags/obs.'], ['hol', 'Feriados'], ['flags', 'Folga/férias/pedido'], ['esc', 'Só escala']].map(([k, l]) => `<button class="chip ${UI.vf === k ? 'on' : ''}" data-act="vf" data-id="${k}">${l}</button>`).join('')}</div>`;
+  let month = '';
+  for (const i of list.slice(0, lim)) {
+    const m = i.date.slice(0, 7);
+    if (m !== month) {
+      month = m; const ml = list.filter((x) => x.date.startsWith(m));
+      const h = ml.reduce((s, x) => s + (x.total || 0), 0);
+      html += `<div class="month"><span>${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</span><span>${plural(ml.filter((x) => x.isFlight).length, 'voo', 'voos')} · ${hm(h)}</span></div>`;
+    }
+    const flags = [i.folga && 'folga', i.ferias && 'férias', i.pedido && 'a pedido', i.holiday && i.holiday].filter(Boolean);
+    html += i.kind === 'FSTD'
+      ? `<div class="flight" data-act="open" data-key="${esc(i.key)}"><div class="d"><b>${i.date.slice(8)}</b><span>${wd(i.date)}</span></div><div><div class="r">Simulador <small>${esc(i.fstdType)}</small></div><div class="s">${i.tags.map(tagHTML).join('')}${esc(i.obs)}${flags.length ? ' · ' + flags.join(' · ') : ''}</div></div><div class="t">${hm(i.fstd)}<small>FSTD</small></div></div>`
+      : `<div class="flight" data-act="open" data-key="${esc(i.key)}"><div class="d"><b>${i.date.slice(8)}</b><span>${wd(i.date)}</span></div><div><div class="r">${i.dep} → ${i.arr} <small>${esc(i.flightNo || '')}</small>${i.kind === 'ESC' ? '<span class="badge">escala</span>' : ''}${i.manual ? '<span class="badge">manual</span>' : ''}</div><div class="s">${i.tags.map(tagHTML).join('')}${esc([i.reg, i.model].filter(Boolean).join(' · '))}${flags.length ? ' · ' + esc(flags.join(' · ')) : ''}${i.remarks ? ' · ✎' : ''}</div></div><div class="t">${i.total ? hm(i.total) : '—'}<small>${i.depT || ''}${i.kind === 'ESC' ? ' LT' : i.depT ? 'Z' : ''}</small></div></div>`;
+  }
+  if (!list.length) html += '<p class="pad muted">Nada encontrado.</p>';
+  if (list.length > lim) html += `<button class="more" data-act="vmore">Mostrar mais (${list.length - lim})</button>`;
+  return html;
+}
+
+function openFlight(key) {
+  const i = M.derived().items.find((x) => x.key === key); if (!i) return;
+  const e = { ...(S.edits[key] || {}) };
+  const allTags = [...new Set([...S.settings.tags, ...i.tags])];
+  const tri = (k, label, auto) => `<label class="check"><input type="checkbox" data-flag="${k}" ${i[k] ? 'checked' : ''}><span>${label}${auto ? ' <small>(automático: a escala mostra ' + auto + ' neste dia)</small>' : ''}</span></label>`;
+  const d = (v, l) => (v || v === 0 ? `<div><b>${v}</b><span>${l}</span></div>` : '');
+  const title = i.kind === 'FSTD' ? `Simulador · ${dmy(i.date)}` : `${i.dep} → ${i.arr} · ${dmy(i.date)}`;
+  dlg.innerHTML = `<div class="dh"><h2>${esc(title)}</h2><button class="x" data-act="close" aria-label="Fechar">×</button></div><div class="db">
+    ${i.kind === 'FSTD' ? `<div class="det">${d(esc(i.fstdType), 'tipo')}${d(hm(i.fstd), 'duração')}${d(wd(i.date), 'dia')}</div>`
+    : `<div class="det">${d(i.depT && i.depT + (i.kind === 'ESC' ? ' LT' : 'Z'), 'partida')}${d(i.arrT && i.arrT + (i.kind === 'ESC' ? ' LT' : 'Z'), 'chegada')}${d(i.total ? hm(i.total) : '—', 'tempo total')}
+      ${d(esc(i.reg), 'matrícula')}${d(esc(i.model), 'modelo')}${d(esc(i.flightNo), 'n.º voo')}
+      ${i.kind === 'FLT' ? d(hm(i.night) || '0:00', 'noite') + d(hm(i.ifr), 'IFR') + d(hm(i.pic), 'PIC') + d(`${i.toD + i.toN} / ${i.ldgD + i.ldgN}`, 'desc. / aterr.') + (i.instr ? d(hm(i.instr), 'instrutor') : '') + (i.cop ? d(hm(i.cop), 'co-piloto') : '') : ''}</div>`}
+    ${i.holiday ? `<p class="note">🎉 Feriado: ${esc(i.holiday)}</p>` : ''}
+    ${i.pilots?.length ? `<p class="small"><b>Pilotos:</b> ${esc(i.pilots.join(', '))}${i.chiefs?.length ? `<br><b>Chefe de cabine:</b> ${esc(i.chiefs.join(', '))}` : ''}${i.duty ? `<br><span class="muted">Serviço ${esc(i.duty)}</span>` : ''}</p>` : ''}
+    ${i.obs ? `<p class="small muted">${esc(i.obs)}</p>` : ''}
+    <label class="f">Observações<textarea id="rm" placeholder="Notas sobre este voo">${esc(i.remarks)}</textarea></label>
+    <label class="f">Tags</label><div class="tagpick" id="tp">${allTags.map((t) => `<button type="button" class="${i.tags.includes(t) ? 'on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}<button type="button" data-act="newtag">+ nova</button></div>
+    <div style="margin-top:12px">${tri('folga', 'Feito em dia de folga', i.off === 'Folga' && 'folga')}${tri('ferias', 'Feito em férias', i.off === 'Férias' && 'férias')}${tri('pedido', 'A pedido das escalas')}</div>
+    ${i.kind === 'ESC' ? '<p class="note">Este voo vem só da escala (horas locais programadas). Não entra na caderneta ANAC; quando importar a Caderneta do PortalDOV deste período, é substituído.</p>' : ''}
+    ${i.manual ? '<div class="btns"><button class="btn" data-act="editmanual">Editar dados do voo</button><button class="btn danger" data-act="delmanual">Apagar voo</button></div>' : ''}
+  </div><div class="df"><button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-act="saveflight">Guardar</button></div>`;
+  dlg.dataset.key = key;
+  dlg.showModal();
+  $('#tp', dlg).addEventListener('click', (ev) => { const b = ev.target.closest('[data-tag]'); if (b) b.classList.toggle('on'); });
+  dlg._save = async () => {
+    const tags = [...dlg.querySelectorAll('[data-tag].on')].map((b) => b.dataset.tag);
+    const n = { ...e, remarks: $('#rm', dlg).value.trim(), tags, t: M.stamp() };
+    for (const k of ['folga', 'ferias', 'pedido']) {
+      const v = dlg.querySelector(`[data-flag="${k}"]`).checked;
+      if (v !== i[k] || k in e) n[k] = v;
+    }
+    S.edits[key] = n; await M.save('edits'); dlg.close(); render(); toast('Guardado');
+  };
+}
+
+function manualForm(rec) {
+  const r = rec || { kind: 'FLT', date: M.todayISO(), dep: '', arr: '', dep_t: '', arr_t: '', type_code: '', reg: '', total: 0, night: 0, ifr: 0, pic: 0, cop: 0, dual: 0, instr: 0, mp: 0, se: 0, me: 0, ldg_d: 1, ldg_n: 0, to_d: 1, to_n: 0, pic_name: S.settings.name || '' };
+  const f = (id, label, v, type = 'text', extra = '') => `<label class="f">${label}<input id="m_${id}" type="${type}" value="${esc(v)}" ${extra}></label>`;
+  const t = (id, label) => f(id, label, r[id] ? hm(r[id]) : '', 'text', 'inputmode="numeric" placeholder="h:mm"');
+  dlg.innerHTML = `<div class="dh"><h2>${rec ? 'Editar voo' : 'Juntar voo à mão'}</h2><button class="x" data-act="close">×</button></div><div class="db">
+    <label class="f">Tipo<select id="m_kind"><option value="FLT" ${r.kind === 'FLT' ? 'selected' : ''}>Voo</option><option value="FSTD" ${r.kind === 'FSTD' ? 'selected' : ''}>Sessão de simulador (FSTD)</option></select></label>
+    ${f('date', 'Data', r.date, 'date')}
+    <div id="m_flt" ${r.kind === 'FSTD' ? 'hidden' : ''}><div class="grid2">${f('dep', 'De (IATA)', r.dep, 'text', 'maxlength="4" autocapitalize="characters"')}${f('arr', 'Para (IATA)', r.arr, 'text', 'maxlength="4" autocapitalize="characters"')}
+    ${f('dep_t', 'Partida (UTC)', r.dep_t, 'time')}${f('arr_t', 'Chegada (UTC)', r.arr_t, 'time')}${f('type_code', 'Modelo', r.type_code)}${f('reg', 'Matrícula', r.reg, 'text', 'autocapitalize="characters"')}
+    ${t('total', 'Tempo total')}${t('mp', 'Multipiloto')}${t('night', 'Noite')}${t('ifr', 'IFR')}${t('pic', 'PIC')}${t('cop', 'Co-piloto')}${t('dual', 'Duplo comando')}${t('instr', 'Instrutor')}
+    ${f('to_d', 'Descolagens dia', r.to_d, 'number', 'min="0"')}${f('to_n', 'Descolagens noite', r.to_n, 'number', 'min="0"')}${f('ldg_d', 'Aterragens dia', r.ldg_d, 'number', 'min="0"')}${f('ldg_n', 'Aterragens noite', r.ldg_n, 'number', 'min="0"')}</div>
+    ${f('pic_name', 'Nome do comandante', r.pic_name)}</div>
+    <div id="m_sim" ${r.kind === 'FSTD' ? '' : 'hidden'}><div class="grid2">${f('fstd_type', 'Tipo FSTD', r.fstd_type || 'Simulador')}${t('fstd', 'Duração')}</div></div>
+    ${f('dov_obs', 'Observação (vai para a ANAC)', r.dov_obs || '')}
+    <p class="note">Multipiloto vazio = igual ao tempo total.</p></div>
+    <div class="df"><button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-act="savemanual">Guardar</button></div>`;
+  dlg.showModal();
+  $('#m_kind', dlg).onchange = (e) => { $('#m_flt', dlg).hidden = e.target.value === 'FSTD'; $('#m_sim', dlg).hidden = e.target.value !== 'FSTD'; };
+  dlg._saveManual = async () => {
+    const g = (id) => $('#m_' + id, dlg).value.trim();
+    const mm = (id) => { const v = g(id); if (!v) return 0; const m = v.match(/^(\d+)(?::(\d{1,2}))?$/); return m ? +m[1] * 60 + +(m[2] || 0) : NaN; };
+    const kind = g('kind'); const date = g('date');
+    if (!/^\d{4}-\d\d-\d\d$/.test(date)) return toast('Data inválida');
+    let n;
+    if (kind === 'FSTD') n = { kind, date, fstd_type: g('fstd_type'), fstd: mm('fstd'), dov_obs: g('dov_obs'), src: 'manual' };
+    else {
+      n = { kind, date, dep: g('dep').toUpperCase(), arr: g('arr').toUpperCase(), dep_t: g('dep_t'), arr_t: g('arr_t'), type_code: g('type_code').toUpperCase(), reg: g('reg').toUpperCase(),
+        total: mm('total'), night: mm('night'), ifr: mm('ifr'), pic: mm('pic'), cop: mm('cop'), dual: mm('dual'), instr: mm('instr'), se: 0, me: 0, mp: mm('mp') || mm('total'),
+        to_d: +g('to_d') || 0, to_n: +g('to_n') || 0, ldg_d: +g('ldg_d') || 0, ldg_n: +g('ldg_n') || 0, pic_name: g('pic_name'), dov_obs: g('dov_obs'), src: 'manual' };
+      if (!n.dep || !n.arr || !n.dep_t || !n.arr_t) return toast('Preencha origem, destino e horas');
+    }
+    if (Object.values(n).some((v) => Number.isNaN(v))) return toast('Tempos no formato h:mm');
+    if (rec) S.logbook.records = S.logbook.records.filter((x) => x !== rec);
+    S.logbook.records.push(n);
+    await M.save('logbook'); dlg.close(); render(); toast('Voo guardado');
+  };
+}
+
+// ------------------------------------------------------------------ MAPA
+async function viewMapa() {
+  if (!M.hasData()) return emptyState();
+  await loadGeo();
+  const p = period(); const st = M.flightStats(p);
+  const routes = [...st.routes.values()].sort((a, b) => b.n - a.n);
+  const countries = new Set([...st.ops.keys()].map((c) => airport(c)?.k).filter(Boolean));
+  const maxR = Math.max(1, ...routes.map((r) => r.n));
+  setTimeout(() => { const w = $('#mapwrap'); if (w) drawMap(w, routes, st.ops); });
+  return `${periodChips()}<div class="kpis" style="margin:0 12px 12px">${kpi(st.flights, 'voos')}${kpi(st.ops.size, 'aeroportos')}${kpi(routes.length, 'rotas')}${kpi(countries.size, 'países')}</div>
+  <div class="mapwrap" id="mapwrap"></div><div class="legend"><i></i>caderneta <i class="e"></i>só escala</div>
+  ${card('Rotas mais voadas', routes.length ? expandable('routes', routes.map((r, i) => `<li class="row"><span class="n">${i + 1}</span><span><b>${r.a} ⇄ ${r.b}</b> <small>última ${dmy(r.last)} · ${hm(r.mins)}</small><div class="bar" style="width:${(100 * r.n / maxR).toFixed(0)}%"></div></span><span class="v">${r.n}</span></li>`), 10) : '<p class="muted">—</p>')}
+  ${card('Países', `<p>${[...countries].sort().map(esc).join(' · ') || '—'}</p>`)}`;
+}
+
+// ------------------------------------------------------------------ ESCALA
+const ESC_TABS = [['ferias', 'Férias'], ['assist', 'Assistências'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['plan', 'Planeado'], ['fer', 'Feriados']];
+function viewEscala() {
+  if (!M.hasData()) return emptyState();
+  const tabs = `<div class="seg" style="padding-top:8px">${ESC_TABS.map(([k, l]) => `<button class="chip ${UI.esc === k ? 'on' : ''}" data-act="esc" data-id="${k}">${l}</button>`).join('')}</div>`;
+  const noRoster = !S.roster.acts.length ? '<div class="banner"><span>Ainda não importou nenhuma escala (iCal ou XLS do PortalDOV).</span><button class="btn" data-act="import">Importar</button></div>' : '';
+  const f = { ferias: escFerias, assist: escAssist, sim: escSim, med: escMed, form: escForm, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
+  return banner() + tabs + noRoster + f();
+}
+function yearSel(cur) {
+  const ys = [...new Set(M.derived().acts.map((a) => a.date.slice(0, 4)).concat([M.ref().slice(0, 4)]))].sort().reverse();
+  return `<select data-act="year" class="chip">${ys.map((y) => `<option ${y === cur ? 'selected' : ''}>${y}</option>`).join('')}</select>`;
+}
+function escFerias() {
+  const L = M.leave(UI.year);
+  return card(`Férias ${L.year}`, `<div class="kpis">${kpi(L.total, 'direito (dias)')}${kpi(L.done, 'gozados')}${kpi(L.planned, 'planeados')}${kpi(`<em class="${L.remaining < 0 ? 'bad' : ''}">${L.remaining}</em>`, 'por marcar')}</div>
+    ${L.byCode.length ? `<table class="t" style="margin-top:10px"><tr><th>Código</th><th>Gozados</th><th>Planeados</th></tr>${L.byCode.map((c) => `<tr><td>${esc(c.code)}</td><td>${c.done}</td><td>${c.planned}</td></tr>`).join('')}</table>` : ''}
+    <p class="note">Último dia de férias: ${L.last ? dmy(L.last) : '—'}. Direito anual editável em Mais › Definições (por defeito 40 dias).</p>`, yearSel(L.year))
+    + card('Histórico', L.blocks.length ? expandable('lv', L.blocks.map((b) => `<li class="row"><span></span><span><b>${dmy(b.from)}${b.to !== b.from ? ' – ' + dmy(b.to) : ''}</b> <small>${esc(b.code)}${b.planned ? ' · planeado' : ''}</small></span><span class="v">${plural(b.days, 'dia', 'dias')}</span></li>`), 12) : '<p class="muted">Sem férias nas escalas importadas.</p>')
+    + (L.years.length ? card('Por ano', `<table class="t"><tr><th>Ano</th><th>Gozados</th><th>Planeados</th></tr>${L.years.map((y) => `<tr><td>${y.year}</td><td>${y.done}</td><td>${y.planned}</td></tr>`).join('')}</table>`) : '');
+}
+function escAssist() {
+  const s = M.standbys(UI.year);
+  return card(`Assistências ${s.year}`, `<div class="kpis">${kpi(`${s.done}<small>/${s.limit}</small>`, 'feitas / limite')}${kpi(s.remaining, 'restantes')}${kpi(s.activated, 'activadas')}${kpi(s.pct == null ? '—' : Math.round(s.pct * 100) + '%', 'activadas (%)')}</div>
+    <p class="note">Activada = houve um serviço no mesmo dia. Desde sempre: ${s.allAct} de ${s.allDone} activadas.${s.planned ? ` ${s.planned} planeada(s) ainda este ano.` : ''} Limite editável em Definições.</p>`, yearSel(s.year))
+    + card('Lista', s.list.length ? expandable('sb', s.list.map((a) => `<li class="row"><span></span><span><b>${dmy(a.date)}</b> <small>${esc(a.code)} · ${a.start.slice(11)}–${a.end.slice(11)}${a.done ? '' : ' · planeada'}</small></span><span class="v ${a.activated ? 'ok' : 'muted'}">${a.done ? (a.activated ? 'activada' : 'não') : ''}<small>${esc(a.activated || '')}</small></span></li>`), 15) : '<p class="muted">Sem assistências.</p>');
+}
+function escSim() {
+  const { blocks } = M.simSessions(); const p = period(); const sum = M.simSummary(p);
+  const roleSel = (s) => `<select data-act="role" data-key="${esc(s.key)}" class="chip">${['', ...M.ROLES].map((r) => `<option value="${r}" ${s.role === r ? 'selected' : ''}>${r || '— função —'}</option>`).join('')}</select>`;
+  return periodChips() + card(`Simulador · ${p.label}`, `<table class="t"><tr><th>Função</th><th>Sessões</th><th>Horas</th></tr>${sum.map((s) => `<tr><td>${s.role}</td><td>${s.n}</td><td>${hm(s.mins)}</td></tr>`).join('')}</table>
+    <p class="note">A escala não diz se foi aluno, instrutor ou verificador: escolha em cada sessão. Regras automáticas (ex.: SIMUMAD → Instrutor) em Definições.</p>`)
+    + (blocks.length ? blocks.map((b, bi) => card(`${dmy(b.from)}${b.to !== b.from ? ' – ' + dmy(b.to) : ''}${b.done ? '' : ' <span class="badge">planeado</span>'}`,
+      `<label class="f">Nome do bloco / curso<input data-act="blockname" data-id="${b.from}" value="${esc(b.name)}" placeholder="ex.: Type Rating OPT"></label>
+      <p class="small muted">${plural(b.sess.length, 'sessão', 'sessões')} · ${hm(b.mins)}${b.where ? ' · ' + esc(b.where) : ''} · ${esc(b.codes.join(', '))}</p>
+      <ul class="list">${b.sess.map((s) => `<li class="row"><span></span><span>${dm(s.date)} <small>${esc(s.code)} · ${hm(s.mins)}${s.auto ? ' · regra' : ''}</small></span><span>${roleSel(s)}</span></li>`).join('')}</ul>`)).join('')
+      : card('Blocos de simulador', '<p class="muted">Sem sessões de simulador nas escalas.</p>'));
+}
+function escMed() {
+  const m = M.medicals();
+  return card('Exames médicos', `<div class="kv"><span>Último</span><span>${m.last ? dmy(m.last.date) : '—'}</span><span>Há</span><span>${m.last ? plural(M.daysBetween(m.last.date, M.ref()), 'dia', 'dias') : '—'}</span>
+    <span>Validade (manual)</span><span class="${m.expiry && m.expiry < M.ref() ? 'bad' : ''}">${m.expiry ? dmy(m.expiry) : '—'}</span></div>
+    <ul class="list" style="margin-top:8px">${m.list.map((x) => `<li class="row"><span></span><span><b>${dmy(x.date)}</b> <small>${esc(x.note || '')} · ${x.src}${x.expiry ? ' · válido até ' + dmy(x.expiry) : ''}</small></span><span>${x.src === 'manual' ? `<button class="x" data-act="delmed" data-id="${esc(x.id)}" title="Apagar">×</button>` : ''}</span></li>`).join('') || '<li class="muted small">Exames UCSO aparecem aqui quando estiverem na escala.</li>'}</ul>
+    <h3>Juntar exame</h3><div class="grid2"><label class="f">Data<input type="date" id="md"></label><label class="f">Válido até<input type="date" id="mx"></label></div>
+    <label class="f">Nota<input id="mn" placeholder="ex.: Classe 1, revalidação"></label><button class="btn block" data-act="addmed">Juntar</button>`);
+}
+function escForm() {
+  const ps = M.periods(); const rows = M.TRAINING.map(([l]) => l);
+  const data = ps.map((p) => M.trainingHours(p));
+  return card('Formação (horas feitas)', `<div class="scroll-x"><table class="t"><tr><th></th>${ps.map((p) => `<th>${p.label}</th>`).join('')}</tr>
+    ${rows.map((l, k) => `<tr><td>${l}</td>${data.map((d) => `<td>${hm(d[k].mins)}</td>`).join('')}</tr>`).join('')}</table></div>
+    <p class="note">Horas calculadas pelos eventos da escala (eLearning, Ground Training, RIF). O planeado não conta.</p>`)
+    + card('Últimas', `<div class="kv">${data[5].map((d) => `<span>${d.label}</span><span>${d.last ? dmy(d.last) : '—'}</span>`).join('')}</div>`);
+}
+function escPlan() {
+  const pl = M.planned();
+  return card(`Planeado <span class="muted small">depois de ${dmy(M.ref())}</span>`, pl.length ? `<ul class="list">${pl.map((a) => `<li class="row"><span class="n">${wd(a.date)}</span><span><b>${dm(a.date)}</b> ${esc(a.code)} <small>${esc(a.category)}${a.detail ? ' · ' + esc(a.detail) : ''}</small></span><span class="v small">${a.start.slice(11)}</span></li>`).join('')}</ul>` : '<p class="muted">Nada planeado nas escalas importadas.</p>')
+    + '<p class="pad note">O planeado nunca conta nas estatísticas. Quando a data passa, passa a contar como feito.</p>';
+}
+function escFer() {
+  const L = M.holidayList(); const y = M.ref().slice(0, 4);
+  const n = L.filter((h) => h.done && h.flights.length).length;
+  return card('Feriados nacionais', `<p class="small">Voei em <b>${plural(n, 'feriado', 'feriados')}</b> (desde que há dados) — ${L.filter((h) => h.done && h.flights.length && h.date.startsWith(y)).length} este ano.</p>
+    <ul class="list">${L.map((h) => `<li class="row"><span class="n">${wd(h.date)}</span><span><b>${dmy(h.date)}</b> ${esc(h.name)}<small>${h.flights.map((f) => `${f.dep}–${f.arr}`).join(' · ') || esc(h.what.join(', '))}${h.done ? '' : ' · planeado'}</small></span><span class="v">${h.flights.length ? '✈︎ ' + h.flights.length : ''}</span></li>`).join('') || '<li class="muted">—</li>'}</ul>
+    <p class="note">Inclui Sexta-feira Santa, Páscoa e Corpo de Deus; sem Carnaval nem feriados municipais.</p>`);
+}
+
+// ------------------------------------------------------------------ MAIS
+async function viewMais() {
+  const tpl = await db.get('template'); const st = S.settings; const tot = A.totals(); const ck = A.checks();
+  const lb = S.meta?.lastBackup;
+  const pre = S.logbook.pre || {};
+  const preF = [['se', 'SE'], ['me', 'ME'], ['mp', 'MP'], ['total', 'Total'], ['night', 'Noite'], ['ifr', 'IFR'], ['pic', 'PIC'], ['cop', 'Co-piloto'], ['dual', 'Duplo'], ['instr', 'Instrutor'], ['fstd', 'FSTD']];
+  const codeMap = Object.entries(st.codeMap || {}).map(([k, v]) => `${k}=${v}`).join('\n');
+  const roleRules = Object.entries(st.roleRules || {}).map(([k, v]) => `${k}=${v}`).join('\n');
+  const typeMap = Object.entries(st.typeMap || {}).map(([k, v]) => `${k}=${v}`).join('\n');
+  return `${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS), Escalas (iCal ou XLS), template APPLA (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
+    <button class="btn primary block" data-act="import">Escolher ficheiros</button>
+    ${S.imports.length ? `<h3>Histórico de importações</h3>${expandable('imp', S.imports.map((x) => `<li class="row"><span></span><span>${esc(x.kind)} <small>${esc(x.file)} · ${dmy(x.from)}–${dmy(x.to)}</small></span><span class="v small">${dm(x.at.slice(0, 10))}</span></li>`), 5)}` : ''}`)}
+  ${card('Caderneta ANAC (EASA FCL.050)', `<div class="kv"><span>Registos (voos + FSTD)</span><span>${tot.n}</span><span>Páginas</span><span>${tot.pages} de 50</span>
+      <span>Total antes</span><span>${hm(tot.pre.total)}</span><span>Nesta caderneta</span><span>${hm(tot.now.total)}</span><span>Total</span><span>${hm(tot.fin.total)}</span></div>
+    <h3>Verificações</h3>${ck.map((c) => `<div class="status ${c.ok ? '' : 'no'}"><i></i><span>${esc(c.msg)}</span></div>`).join('')}
+    <h3>Template APPLA</h3><p class="small">${tpl ? `Carregado: <b>${esc(tpl.name)}</b> (${dmy(tpl.at.slice(0, 10))}).` : 'Ainda não carregou o template (ficheiro “Logbook FCL50 Template.xltx” da APPLA). Só é preciso uma vez por dispositivo; também pode ir dentro da cópia de segurança.'}</p>
+    <div class="btns"><button class="btn" data-act="import">${tpl ? 'Trocar template' : 'Carregar template'}</button>
+    <button class="btn primary" data-act="anacxlsx" ${tpl && tot.n ? '' : 'disabled'}>Gerar Excel ANAC</button><button class="btn" data-act="print" ${tot.n ? '' : 'disabled'}>Ver / PDF</button></div>
+    <p class="note">Só voos e sessões de simulador vão para a ANAC (escala, RIF, exames, assistências, férias e folgas não). Para a ANAC, segundo a APPLA: abrir o Excel, exportar as páginas para PDF e assinar com a Chave Móvel Digital. “Ver / PDF” abre uma versão para imprimir/guardar em PDF directamente do telemóvel.</p>
+    <details><summary class="small" style="margin-top:10px;cursor:pointer">Corrigir totais antes desta caderneta</summary>
+      <div class="grid2">${preF.map(([k, l]) => `<label class="f">${l}<input data-pre="${k}" value="${hm(pre[k] || 0)}" inputmode="numeric"></label>`).join('')}
+      <label class="f">Aterragens dia<input data-pre="ldg_d" value="${pre.ldg_d || 0}" inputmode="numeric"></label><label class="f">Aterragens noite<input data-pre="ldg_n" value="${pre.ldg_n || 0}" inputmode="numeric"></label></div>
+      <button class="btn block" data-act="savepre">Guardar totais</button></details>`)}
+  ${card('Cópia de segurança e sincronização', `<p class="small">A cópia (.json) tem tudo: voos, escalas, observações, tags, ✓, funções no simulador e definições. Para ter o PC e o telemóvel iguais: exportar num, importar no outro (as alterações mais recentes ganham).</p>
+    <label class="check"><input type="checkbox" id="bktpl" ${UI.bktpl ? 'checked' : ''}><span>Incluir o template APPLA <small>(+0,6 MB)</small></span></label>
+    <div class="btns"><button class="btn primary" data-act="backup">Exportar cópia</button><button class="btn" data-act="restore">Importar cópia</button></div>
+    <p class="note">Última cópia exportada: ${lb ? dmy(lb.slice(0, 10)) : 'nunca'}. Guarde-a num sítio privado (iCloud, Google Drive, e-mail para si). Não a ponha no GitHub.</p>`)}
+  ${card('Exportar estatísticas', `<p class="small">Excel com todos os voos (com observações, tags e ✓), escala e estatísticas por período.</p><button class="btn block" data-act="statsxlsx">Exportar Excel</button>`)}
+  ${card('Definições', `<h3>Tema</h3><div class="themes">${[['light', 'Claro'], ['dark', 'Escuro'], ['system', 'Sistema']].map(([k, l]) => `<button class="${st.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${l}</button>`).join('')}</div>
+    <h3>Piloto</h3><label class="f">Nome<input data-set="name" value="${esc(st.name)}"></label><label class="f">N.º da licença<input data-set="licence" value="${esc(st.licence)}" placeholder="PT.FCL.…"></label>
+    <label class="f">Morada (General Data)<input data-set="address" value="${esc(st.address)}"></label><label class="f">N.º da caderneta digital<input data-set="logbookNo" type="number" min="1" value="${esc(st.logbookNo)}"></label>
+    <h3>Escala</h3><div class="grid2"><label class="f">Férias por ano (dias)<input data-set="leaveTotal" type="number" min="0" value="${esc(st.leaveTotal)}"></label><label class="f">Limite de assistências/ano<input data-set="standbyLimit" type="number" min="0" value="${esc(st.standbyLimit)}"></label></div>
+    <label class="f">Bases (para saber onde foi o simulador)<input data-set="homeBases" value="${esc(st.homeBases)}"></label>
+    <label class="f">Códigos da escala → categoria <small>(um por linha, CÓDIGO=Categoria; * no fim = prefixo. Categorias: ${M.CATEGORIES.join(', ')})</small><textarea data-map="codeMap" rows="4">${esc(codeMap)}</textarea></label>
+    <label class="check"><input type="checkbox" data-set="yyIsRequest" ${st.yyIsRequest ? 'checked' : ''}><span>Serviços YY… são “a pedido das escalas” <small>(por confirmar)</small></span></label>
+    <label class="f">Função no simulador por código <small>(PADRÃO=Aluno/Instrutor/Verificador)</small><textarea data-map="roleRules" rows="3">${esc(roleRules)}</textarea></label>
+    <h3>Caderneta</h3><label class="f">Tags (separadas por vírgula)<textarea data-set="tags" rows="3">${esc(st.tags.join(', '))}</textarea></label>
+    <label class="f">Modelos PortalDOV → ANAC <small>(código=modelo)</small><textarea data-map="typeMap" rows="4">${esc(typeMap)}</textarea></label>
+    <label class="check"><input type="checkbox" data-set="picSelf" ${st.picSelf ? 'checked' : ''}><span>Escrever “SELF” no nome do PIC quando sou PIC</span></label>
+    <label class="check"><input type="checkbox" data-set="anacRemarks" ${st.anacRemarks ? 'checked' : ''}><span>Pôr tags e observações nas Remarks da ANAC</span></label>
+    <h3>Data de referência</h3><label class="f">Por defeito é hoje. Mude para ver as estatísticas noutra data.<input data-set="refDate" type="date" value="${esc(st.refDate)}"></label>`)}
+  ${card('Privacidade', `<p class="small">Esta app é só código: não tem servidor nem contas. Os seus voos, escalas e nomes de tripulantes ficam no armazenamento deste browser (IndexedDB) e só saem se exportar um ficheiro. Apagar os dados do site no browser apaga tudo — por isso faça cópias.</p>
+    <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
+  <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
+}
+const VERSION = '1.0.0';
+
+async function exportStats() {
+  const { items, acts } = M.derived(); const ps = M.periods();
+  const voos = [['Data', 'Fonte', 'De', 'Partida', 'Para', 'Chegada', 'Modelo', 'Matrícula', 'Total', 'Noite', 'IFR', 'PIC', 'Instrutor', 'Desc.', 'Aterr.', 'FSTD tipo', 'FSTD', 'Obs. PortalDOV', 'Observações', 'Tags', 'N.º voo', 'Pilotos', 'Chefe de cabine', 'Em folga', 'Em férias', 'A pedido', 'Feriado']];
+  for (const i of items.filter((x) => x.done)) voos.push([i.date, i.kind === 'FLT' ? 'Caderneta' : i.kind === 'ESC' ? 'Escala' : 'FSTD', i.dep || '', i.depT || '', i.arr || '', i.arrT || '', i.model || '', i.reg || '', hm(i.total), hm(i.night), hm(i.ifr), hm(i.pic), hm(i.instr),
+    (i.toD || 0) + (i.toN || 0), (i.ldgD || 0) + (i.ldgN || 0), i.fstdType || '', hm(i.fstd), i.obs, i.remarks, i.tags.join(', '), i.flightNo || '', (i.pilots || []).join(', '), (i.chiefs || []).join(', '), i.folga ? '✓' : '', i.ferias ? '✓' : '', i.pedido ? '✓' : '', i.holiday]);
+  const stats = [['', ...ps.map((p) => p.label)]];
+  const S2 = ps.map((p) => M.flightStats(p));
+  const row = (l, f) => stats.push([l, ...S2.map(f)]);
+  row('Voos', (s) => s.flights); row('Horas de voo', (s) => hm(s.total)); row('Noite', (s) => hm(s.night)); row('IFR', (s) => hm(s.ifr)); row('PIC', (s) => hm(s.pic)); row('Instrutor', (s) => hm(s.instr));
+  row('Aterragens', (s) => s.ldg); row('Sessões FSTD', (s) => s.fstdN); row('Horas FSTD', (s) => hm(s.fstdMins)); row('Aeroportos', (s) => s.ops.size); row('Matrículas', (s) => s.regs.size);
+  row('Voo mais longo', (s) => (s.longest ? `${hm(s.longest.total)} ${s.longest.dep}-${s.longest.arr} ${dmy(s.longest.date)}` : ''));
+  row('Voo mais curto', (s) => (s.shortest ? `${hm(s.shortest.total)} ${s.shortest.dep}-${s.shortest.arr} ${dmy(s.shortest.date)}` : ''));
+  row('Voos em feriado', (s) => s.holidays.length);
+  const esca = [['Data', 'Início', 'Fim', 'Código', 'Categoria', 'Voos', 'Assistência activada por', 'Horas (eventos)', 'Estado']];
+  for (const a of acts) esca.push([a.date, a.start.replace('T', ' '), a.end.replace('T', ' '), a.code, a.category, a.flights.join(' '), a.activated || '', hm(a.mins), a.done ? 'Feito' : 'Planeado']);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(stats), 'Estatísticas');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(voos), 'Voos');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(esca), 'Escala');
+  const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+  await IO.shareOrDownload(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `caderneta-estatisticas-${M.todayISO()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+
+// ------------------------------------------------------------------ router e eventos
+const VIEWS = { resumo: [viewResumo, 'Resumo'], voos: [viewVoos, 'Voos'], mapa: [viewMapa, 'Mapa de rotas'], escala: [viewEscala, 'Escala'], mais: [viewMais, 'Mais'] };
+let rendering = 0;
+async function render() {
+  const tab = (location.hash.slice(1) || 'resumo').split('/')[0];
+  const [fn, title] = VIEWS[tab] || VIEWS.resumo;
+  document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
+  $('#title').textContent = title;
+  $('#refdate').textContent = S.settings.refDate ? `ref. ${dmy(S.settings.refDate)}` : '';
+  const my = ++rendering; const y = scrollY;
+  try {
+    const html = await fn();
+    if (my !== rendering) return;
+    view.innerHTML = html;
+    if (render.keepScroll) scrollTo(0, y);
+  } catch (e) { console.error(e); view.innerHTML = `<div class="card"><h2>Erro</h2><p>${esc(e.message)}</p></div>`; }
+  render.keepScroll = false;
+}
+const rerender = () => { render.keepScroll = true; render(); };
+addEventListener('hashchange', () => { if (dlg.open) dlg.close(); document.body.classList.remove('printing'); scrollTo(0, 0); render(); });
+
+async function handleFiles(files) {
+  const msgs = []; let bk = null;
+  const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name));
+  for (const f of sorted) {
+    try { const r = await IO.importFile(f); if (r && r.backup) bk = r.backup; else msgs.push('✓ ' + r); } catch (e) { console.error(e); msgs.push('✗ ' + e.message); }
+  }
+  if (bk) return askRestore(bk, msgs);
+  if (S.meta?.demo && msgs.some((m) => m.startsWith('✓') && !m.includes('Template'))) { /* importou dados reais por cima da demonstração */ }
+  showResult('Importação', msgs);
+  render();
+}
+function showResult(title, msgs) {
+  dlg.innerHTML = `<div class="dh"><h2>${esc(title)}</h2><button class="x" data-act="close">×</button></div><div class="db">${msgs.map((m) => `<p class="small">${esc(m)}</p>`).join('')}</div><div class="df"><button class="btn primary" data-act="close">OK</button></div>`;
+  dlg.showModal();
+}
+function askRestore(bk, msgs = []) {
+  if (bk.app !== M.BACKUP_APP) return showResult('Importação', [...msgs, '✗ Este JSON não é uma cópia de segurança da Caderneta.']);
+  const d = bk.data || {};
+  dlg.innerHTML = `<div class="dh"><h2>Importar cópia de segurança</h2><button class="x" data-act="close">×</button></div><div class="db">
+    ${msgs.map((m) => `<p class="small">${esc(m)}</p>`).join('')}
+    <p>Cópia de ${dmy((bk.exported || '').slice(0, 10))}: ${d.logbook?.records?.length || 0} registos da caderneta, ${d.roster?.acts?.length || 0} actividades da escala, ${Object.keys(d.edits || {}).length} voos anotados${bk.template ? ', template APPLA' : ''}.</p>
+    <p class="small"><b>Juntar</b> (recomendado): mantém o que tem neste dispositivo e acrescenta o da cópia; nas anotações ganha a mais recente.<br><b>Substituir</b>: apaga o que está aqui e fica igual à cópia.</p>
+  </div><div class="df"><button class="btn" data-act="restoremode" data-id="replace">Substituir</button><button class="btn primary" data-act="restoremode" data-id="merge">Juntar</button></div>`;
+  dlg._bk = bk; dlg.showModal();
+}
+
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('[data-act]'); if (!t) return;
+  const a = t.dataset.act, id = t.dataset.id;
+  if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && a !== 'none')) return;
+  switch (a) {
+    case 'period': UI.period = id; saveUI(); rerender(); break;
+    case 'expand': UI['x_' + id] = !UI['x_' + id]; saveUI(); rerender(); break;
+    case 'esc': UI.esc = id; saveUI(); rerender(); break;
+    case 'vf': UI.vf = id; UI.vlim = 150; saveUI(); rerender(); break;
+    case 'vmore': UI.vlim = (UI.vlim || 150) + 300; rerender(); break;
+    case 'open': openFlight(t.dataset.key); break;
+    case 'close': dlg.close(); break;
+    case 'saveflight': dlg._save?.(); break;
+    case 'newtag': {
+      const v = (prompt('Nova tag (ex.: WINDSHEAR):') || '').trim().toUpperCase(); if (!v) break;
+      if (!S.settings.tags.includes(v)) { S.settings.tags = [...S.settings.tags, v]; S.settings._t = M.stamp(); await M.save('settings'); }
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'on'; b.dataset.tag = v; b.textContent = v; t.before(b); break;
+    }
+    case 'addflight': manualForm(); break;
+    case 'editmanual': { const i = M.derived().items.find((x) => x.key === dlg.dataset.key); if (i) manualForm(i.raw); break; }
+    case 'delmanual': {
+      const i = M.derived().items.find((x) => x.key === dlg.dataset.key);
+      if (i && confirm('Apagar este voo?')) { S.logbook.records = S.logbook.records.filter((x) => x !== i.raw); await M.save('logbook'); dlg.close(); rerender(); }
+      break;
+    }
+    case 'savemanual': dlg._saveManual?.(); break;
+    case 'import': $('#file').click(); break;
+    case 'restore': $('#file').click(); break;
+    case 'restoremode': {
+      if (id === 'replace' && !confirm('Substituir tudo o que está neste dispositivo pela cópia?')) break;
+      try { const r = await IO.restoreBackup(dlg._bk, id); dlg.close(); applyTheme(); render(); toast(`Cópia importada: ${r.records} registos, ${r.acts} actividades.`); } catch (e) { toast(e.message, 5000); }
+      break;
+    }
+    case 'demo': await M.restore({ app: M.BACKUP_APP, data: demoState() }, 'replace'); render(); toast('Dados de demonstração carregados'); break;
+    case 'cleardemo': if (confirm('Apagar os dados de demonstração?')) { const tpl = await db.get('template'); const th = S.settings.theme; await M.wipe(); if (tpl) await db.set('template', tpl); S.settings.theme = th; await M.save('settings'); render(); } break;
+    case 'wipe': if (confirm('Apagar TODOS os dados deste dispositivo? Esta acção não se pode desfazer.') && confirm('Tem uma cópia de segurança? Confirmar apagar tudo.')) { await M.wipe(); applyTheme(); render(); toast('Dados apagados'); } break;
+    case 'theme': S.settings.theme = id; S.settings._t = M.stamp(); await M.save('settings'); applyTheme(); rerender(); break;
+    case 'backup': {
+      const { blob, name } = await IO.makeBackup(UI.bktpl);
+      const how = await IO.shareOrDownload(blob, name, 'application/json');
+      if (how !== 'cancelado') { S.meta = { ...S.meta, lastBackup: new Date().toISOString() }; await M.save('meta'); rerender(); toast('Cópia ' + how); }
+      break;
+    }
+    case 'anacxlsx': {
+      const tpl = await db.get('template'); if (!tpl) break;
+      t.disabled = true; t.textContent = 'A gerar…';
+      try {
+        const files = await A.buildAnac(tpl.buf);
+        for (const f of files) await IO.shareOrDownload(f.blob, f.name, f.blob.type);
+        toast(files.length > 1 ? `${files.length} cadernetas geradas (mais de 50 páginas).` : `${files[0].name}: ${files[0].pages} página(s).`, 4500);
+      } catch (e) { console.error(e); toast('Erro: ' + e.message, 6000); }
+      rerender(); break;
+    }
+    case 'print': {
+      const root = $('#print-root');
+      root.innerHTML = `<div class="print-bar"><button class="btn" data-act="endprint">← Voltar</button><button class="btn primary" data-act="doprint">Imprimir / Guardar PDF</button></div>` + A.printPages();
+      document.body.classList.add('printing'); scrollTo(0, 0); break;
+    }
+    case 'doprint': window.print(); break;
+    case 'endprint': document.body.classList.remove('printing'); $('#print-root').innerHTML = ''; break;
+    case 'savepre': {
+      const pre = { ...(S.logbook.pre || {}) }; let bad = false;
+      dlg; document.querySelectorAll('[data-pre]').forEach((i) => {
+        const k = i.dataset.pre, v = i.value.trim();
+        if (k.startsWith('ldg')) pre[k] = parseInt(v, 10) || 0;
+        else { const m = v.match(/^(\d+):(\d{1,2})$/) || v.match(/^(\d+)$/); if (!m) bad = true; else pre[k] = +m[1] * 60 + +(m[2] || 0); }
+      });
+      if (bad) { toast('Use o formato h:mm (ex.: 10404:36)'); break; }
+      for (const k of ['to_d', 'to_n']) pre[k] ??= 0;
+      S.logbook.pre = pre; await M.save('logbook'); rerender(); toast('Totais guardados'); break;
+    }
+    case 'addmed': {
+      const d = $('#md').value; if (!d) { toast('Escolha a data'); break; }
+      S.medicals = [...(S.medicals || []), { id: 'm' + M.stamp(), date: d, expiry: $('#mx').value, note: $('#mn').value.trim(), t: M.stamp() }];
+      await M.save('medicals'); rerender(); break;
+    }
+    case 'delmed': if (confirm('Apagar este registo?')) { S.medicals = S.medicals.filter((m) => m.id !== id); await M.save('medicals'); rerender(); } break;
+    case 'statsxlsx': exportStats(); break;
+    default:
+  }
+});
+
+document.addEventListener('change', async (ev) => {
+  const t = ev.target;
+  if (t.id === 'file') { const fs = [...t.files]; t.value = ''; if (fs.length) handleFiles(fs); return; }
+  if (t.id === 'bktpl') { UI.bktpl = t.checked; saveUI(); return; }
+  if (t.dataset.act === 'year') { UI.year = t.value; rerender(); return; }
+  if (t.dataset.act === 'role') { S.simRoles[t.dataset.key] = { v: t.value, t: M.stamp() }; await M.save('simRoles'); rerender(); return; }
+  if (t.dataset.act === 'blockname') { S.blockNames[t.dataset.id] = { v: t.value.trim(), t: M.stamp() }; await M.save('blockNames'); toast('Nome guardado'); return; }
+  if (t.dataset.set) {
+    const k = t.dataset.set; let v = t.type === 'checkbox' ? t.checked : t.value;
+    if (t.type === 'number') v = +v || 0;
+    if (k === 'tags') v = [...new Set(v.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean))];
+    S.settings[k] = v; S.settings._t = M.stamp(); await M.save('settings'); toast('Definição guardada', 1500);
+    if (['refDate', 'tags'].includes(k)) rerender();
+    return;
+  }
+  if (t.dataset.map) {
+    const o = {}; for (const line of t.value.split('\n')) { const [a, ...b] = line.split('='); if (a.trim() && b.join('=').trim()) o[a.trim().toUpperCase()] = b.join('=').trim(); }
+    S.settings[t.dataset.map] = o; S.settings._t = M.stamp(); await M.save('settings'); toast('Definição guardada', 1500);
+  }
+});
+document.addEventListener('input', (ev) => {
+  if (ev.target.id === 'q') {
+    UI.q = ev.target.value; clearTimeout(window._qt);
+    window._qt = setTimeout(async () => { const pos = ev.target.selectionStart; await render(); const q = $('#q'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250);
+  }
+});
+// arrastar ficheiros para a janela (PC)
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files); });
+
+(async function init() {
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  await M.load(); applyTheme(); render();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+window.__app = { M, S, render }; // para testes
+export { recordKey };
