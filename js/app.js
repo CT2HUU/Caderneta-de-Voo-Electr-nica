@@ -136,24 +136,28 @@ function viewVoos() {
   const { items } = M.derived();
   const q = (UI.q || '').trim().toUpperCase();
   const F = { all: () => true, flt: (i) => i.isFlight, fstd: (i) => i.kind === 'FSTD', tags: (i) => i.tags.length || i.remarks, hol: (i) => i.holiday, flags: (i) => i.folga || i.ferias || i.pedido, esc: (i) => i.kind === 'ESC' };
-  const list = items.filter((i) => i.done && (F[UI.vf] || F.all)(i)).filter((i) => !q || [i.dep, i.arr, i.reg, i.model, i.fstdType, i.obs, i.remarks, i.flightNo, i.date, dmy(i.date), ...(i.tags || []), ...(i.pilots || []), ...(i.chiefs || [])].join(' ').toUpperCase().includes(q)).reverse();
+  const plan = UI.vf === 'plan';
+  const base = plan ? items.filter((i) => !i.done && i.isFlight) : items.filter((i) => i.done && (F[UI.vf] || F.all)(i));
+  const list = base.filter((i) => !q || [i.dep, i.arr, i.reg, i.model, i.fstdType, i.obs, i.remarks, i.flightNo, i.date, dmy(i.date), ...(i.tags || []), ...(i.pilots || []), ...(i.chiefs || [])].join(' ').toUpperCase().includes(q));
+  if (!plan) list.reverse();
   const lim = UI.vlim || 150;
   let html = `${banner()}<div class="search"><input type="search" id="q" placeholder="Procurar (aeroporto, matrícula, tag, nome…)" value="${esc(UI.q || '')}"><button class="btn" data-act="addflight" title="Juntar voo à mão">+</button></div>
-  <div class="seg">${[['all', 'Todos'], ['flt', 'Voos'], ['fstd', 'Simulador'], ['tags', 'Com tags/obs.'], ['hol', 'Feriados'], ['flags', 'Folga/férias/pedido'], ['esc', 'Só escala']].map(([k, l]) => `<button class="chip ${UI.vf === k ? 'on' : ''}" data-act="vf" data-id="${k}">${l}</button>`).join('')}</div>`;
+  <div class="seg">${[['all', 'Todos'], ['flt', 'Voos'], ['fstd', 'Simulador'], ['tags', 'Com tags/obs.'], ['hol', 'Feriados'], ['flags', 'Folga/férias/pedido'], ['esc', 'Só escala'], ['plan', 'Planeado']].map(([k, l]) => `<button class="chip ${UI.vf === k ? 'on' : ''}" data-act="vf" data-id="${k}">${l}</button>`).join('')}</div>`;
   let month = '';
   for (const i of list.slice(0, lim)) {
     const m = i.date.slice(0, 7);
     if (m !== month) {
       month = m; const ml = list.filter((x) => x.date.startsWith(m));
       const h = ml.reduce((s, x) => s + (x.total || 0), 0);
-      html += `<div class="month"><span>${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</span><span>${plural(ml.filter((x) => x.isFlight).length, 'voo', 'voos')} · ${hm(h)}</span></div>`;
+      html += `<div class="month"><span>${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</span><span>${plural(ml.filter((x) => x.isFlight).length, 'voo', 'voos')} · ${hm(plan ? ml.reduce((t, x) => t + (x.sched || 0), 0) : h)}${plan ? ' prog.' : ''}</span></div>`;
     }
     const flags = [i.folga && 'folga', i.ferias && 'férias', i.pedido && 'a pedido', i.holiday && i.holiday].filter(Boolean);
     html += i.kind === 'FSTD'
       ? `<div class="flight" data-act="open" data-key="${esc(i.key)}"><div class="d"><b>${i.date.slice(8)}</b><span>${wd(i.date)}</span></div><div><div class="r">Simulador <small>${esc(i.fstdType)}</small></div><div class="s">${i.tags.map(tagHTML).join('')}${esc(i.obs)}${flags.length ? ' · ' + flags.join(' · ') : ''}</div></div><div class="t">${hm(i.fstd)}<small>FSTD</small></div></div>`
-      : `<div class="flight" data-act="open" data-key="${esc(i.key)}"><div class="d"><b>${i.date.slice(8)}</b><span>${wd(i.date)}</span></div><div><div class="r">${i.dep} → ${i.arr} <small>${esc(i.flightNo || '')}</small>${i.kind === 'ESC' ? '<span class="badge">escala</span>' : ''}${i.manual ? '<span class="badge">manual</span>' : ''}</div><div class="s">${i.tags.map(tagHTML).join('')}${esc([i.reg, i.model].filter(Boolean).join(' · '))}${flags.length ? ' · ' + esc(flags.join(' · ')) : ''}${i.remarks ? ' · ✎' : ''}</div></div><div class="t">${i.total ? hm(i.total) : '—'}<small>${i.depT || ''}${i.kind === 'ESC' ? ' LT' : i.depT ? 'Z' : ''}</small></div></div>`;
+      : `<div class="flight" data-act="open" data-key="${esc(i.key)}"><div class="d"><b>${i.date.slice(8)}</b><span>${wd(i.date)}</span></div><div><div class="r">${i.dep} → ${i.arr} <small>${esc(i.flightNo || '')}</small>${!i.done ? '<span class="badge" style="color:var(--acc2);border-color:var(--acc2)">planeado</span>' : i.kind === 'ESC' ? '<span class="badge">escala</span>' : ''}${i.manual ? '<span class="badge">manual</span>' : ''}</div><div class="s">${i.tags.map(tagHTML).join('')}${esc([i.reg, i.model].filter(Boolean).join(' · '))}${flags.length ? ' · ' + esc(flags.join(' · ')) : ''}${i.remarks ? ' · ✎' : ''}</div></div><div class="t">${i.total ? hm(i.total) : i.sched && !i.done ? '~' + hm(i.sched) : '—'}<small>${i.depT || ''}${i.kind === 'ESC' ? ' LT' : i.depT ? 'Z' : ''}</small></div></div>`;
   }
-  if (!list.length) html += '<p class="pad muted">Nada encontrado.</p>';
+  if (plan) html = html.replace('<div class="month">', '<p class="pad note">Voos da escala ainda por fazer (horas locais, duração programada estimada). Não contam nas estatísticas nem na ANAC.</p><div class="month">');
+  if (!list.length) html += `<p class="pad muted">${plan ? 'Sem voos planeados nas escalas importadas.' : 'Nada encontrado.'}</p>`;
   if (list.length > lim) html += `<button class="more" data-act="vmore">Mostrar mais (${list.length - lim})</button>`;
   return html;
 }
@@ -359,7 +363,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.0.6';
+const VERSION = '1.0.7';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
