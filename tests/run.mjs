@@ -123,5 +123,12 @@ assert.equal(M.holidays(2026).get('2026-02-17'), 'Carnaval (AE)');
 M.S.settings.base = 'LIS'; M.invalidate();
 assert.ok(M.holidays(2026).get('2026-06-13'));
 
+// a versão publicada (version.json), a da app e a da cache do service worker têm de coincidir
+{
+  const v = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8')).version;
+  assert.ok(fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8').includes(`const VERSION = '${v}';`), 'VERSION em app.js = version.json');
+  assert.ok(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8').includes(`caderneta-v${v}'`), 'cache do sw = version.json');
+}
+
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais
 console.log('ok — todos os testes passaram');

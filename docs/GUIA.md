@@ -214,6 +214,10 @@ No computador, a navegação passa para uma barra lateral à esquerda.
 
 ---
 
+### Actualizar a app
+
+Em **Mais**, no fim, junto à versão, o botão **Procurar actualização** verifica se há uma versão nova e, se houver, actualiza logo. Quando há uma versão nova, também aparece um aviso no topo com o botão **Actualizar**. Actualizar só troca o código da app: os voos, as escalas e as definições ficam no dispositivo.
+
 ## 3. Privacidade
 
 - O site e o repositório **não têm dados pessoais**: nem voos, nem nomes de tripulantes, nem licenças. Os exemplos são fictícios.

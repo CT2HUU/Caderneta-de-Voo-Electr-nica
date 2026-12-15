@@ -152,6 +152,7 @@ function watchHTML() {
   }).join('');
 }
 function banner() {
+  if (UPD.latest && UPD.latest !== VERSION) return `<div class="banner"><span>Há uma versão nova da app (${esc(UPD.latest)}).</span><button class="btn" data-act="doupdate">Actualizar</button></div>`;
   if (S.meta?.demo) return `<div class="banner"><span>Está a ver <b>dados de demonstração</b> (inventados).</span><button class="btn" data-act="cleardemo">Apagar</button></div>`;
   const lb = S.meta?.lastBackup; const days = lb ? M.daysBetween(lb.slice(0, 10), M.todayISO()) : null;
   if (M.hasData() && (days === null || days > 30)) return `<div class="banner"><span>${days === null ? 'Ainda não fez nenhuma cópia de segurança.' : `Última cópia de segurança há ${days} dias.`}</span><a class="btn" href="#mais">Fazer</a></div>`;
@@ -512,9 +513,30 @@ async function viewMais() {
     <h3>Data de referência</h3><label class="f">Por defeito é hoje. Mude para ver as estatísticas noutra data.<input data-set="refDate" type="date" value="${esc(st.refDate)}"></label>`)}
   ${card('Privacidade', `<p class="small">Esta app é só código: não tem servidor nem contas. Os seus voos, escalas e nomes de tripulantes ficam no armazenamento deste browser (IndexedDB) e só saem se exportar um ficheiro. Apagar os dados do site no browser apaga tudo — por isso faça cópias.</p>
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
-  <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
+  <div class="pad" style="text-align:center"><p class="muted small">Caderneta de Voo · versão ${VERSION}${UPD.latest && UPD.latest !== VERSION ? ` · <b class="warn">há a versão ${esc(UPD.latest)}</b>` : ''}</p>
+    <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
+    <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.8.1';
+const VERSION = '1.8.2';
+// ---------- actualizações: version.json no servidor diz qual é a última versão publicada
+const UPD = { latest: '' };
+async function latestVersion() {
+  try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) UPD.latest = String((await r.json()).version || ''); } catch { /* sem rede */ }
+  return UPD.latest;
+}
+/** Força a versão nova: apaga só a cache do código (Cache Storage) e o service worker; o IndexedDB (dados) não é tocado. */
+async function forceUpdate() {
+  toast('A actualizar…', 4000);
+  try {
+    const regs = (await navigator.serviceWorker?.getRegistrations?.()) || [];
+    await Promise.all(regs.map((r) => r.unregister()));
+    if (window.caches) for (const k of await caches.keys()) if (k.startsWith('caderneta-')) await caches.delete(k);
+    // volta a pedir os ficheiros ao servidor, por cima da cache HTTP do browser
+    const files = ['./', 'index.html', 'css/app.css', ...['app', 'model', 'ftl', 'parse', 'anac', 'io', 'db', 'map', 'demo', 'pdfparse'].map((f) => `js/${f}.js`), 'sw.js', 'manifest.webmanifest'];
+    await Promise.all(files.map((f) => fetch(f, { cache: 'reload' }).catch(() => {})));
+  } catch (e) { console.error(e); }
+  location.replace(location.pathname + '?v=' + Date.now() + location.hash);
+}
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -695,6 +717,16 @@ document.addEventListener('click', async (ev) => {
     }
     case 'delmed': if (confirm('Apagar este registo?')) { S.medicals = S.medicals.filter((m) => m.id !== id); await M.save('medicals'); rerender(); } break;
     case 'statsxlsx': exportStats(); break;
+    case 'checkupdate': {
+      if (UPD.latest && UPD.latest !== VERSION) { forceUpdate(); break; }
+      t.disabled = true; t.textContent = 'A verificar…';
+      const v = await latestVersion();
+      if (!v) { toast('Sem ligação: não foi possível verificar.'); rerender(); break; }
+      if (v === VERSION) { toast(`Tem a última versão (${VERSION}).`); rerender(); break; }
+      if (confirm(`Há a versão ${v} (tem a ${VERSION}). Actualizar agora? Os dados ficam no dispositivo.`)) forceUpdate(); else rerender();
+      break;
+    }
+    case 'doupdate': forceUpdate(); break;
     case 'dutyedit': dutyForm(id); break;
     case 'dutyok': await M.setDutyActual(id, '', ''); rerender(); toast('Ficam as horas da escala'); break;
     case 'savedutyact': {
@@ -753,7 +785,9 @@ function embedCheck() {
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   await M.load(); applyTheme(); render();
   loadGeo().then(() => { M.setTzLookup(tzOf, airport); rerender(); }).catch(() => {}); // nomes dos aeroportos no Resumo
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
+  if (location.search.includes('v=')) history.replaceState(null, '', location.pathname + location.hash);
+  latestVersion().then((v) => { if (v && v !== VERSION) rerender(); });
 })();
 window.__app = { M, S, render }; // para testes
 export { recordKey };
