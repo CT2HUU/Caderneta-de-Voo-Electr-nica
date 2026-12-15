@@ -1,4 +1,4 @@
-// Caderneta ANAC: preenche o template APPLA EASA FCL.050 (.xltx) carregado pelo piloto, sem tocar em
+// Caderneta ANAC: preenche o template da caderneta electrónica EASA FCL.050 (.xltx) carregado pelo piloto, sem tocar em
 // fórmulas, formatação, protecção ou logótipo (edita só as células de entrada no XML).
 // Só voos e sessões FSTD da caderneta do PortalDOV (ou manuais) vão para a ANAC; escala, RIF, exames,
 // assistências, férias e folgas nunca entram.
@@ -27,7 +27,7 @@ export function anacRecords() {
     });
 }
 
-/** Verificações antes de exportar (a caderneta da APPLA mostra círculos verdes/vermelhos para isto). */
+/** Verificações antes de exportar (a caderneta electrónica mostra círculos verdes/vermelhos para isto). */
 /** Períodos em falta: o total dos pré-totais de uma importação não bate com os anteriores + voos importados até lá. */
 export function gaps() {
   const pres = S.logbook.pres || []; const out = [];
@@ -106,7 +106,7 @@ export async function validateTemplate(buf) {
   const zip = await JSZip.loadAsync(buf);
   if (!zip.file('xl/workbook.xml')) throw new Error('Não é um ficheiro Excel (.xltx/.xlsx).');
   const { sheets } = await sheetMap(zip);
-  if (!sheets['General Data'] || !sheets['1']) throw new Error('Este ficheiro não parece o template APPLA FCL.050 (faltam as folhas "General Data" e "1").');
+  if (!sheets['General Data'] || !sheets['1']) throw new Error('Este ficheiro não parece o template da caderneta electrónica FCL.050 (faltam as folhas "General Data" e "1").');
   return Object.keys(sheets).filter((n) => /^\d+$/.test(n)).length;
 }
 
@@ -120,7 +120,7 @@ export async function buildAnac(templateBuf) {
     const chunk = recs.slice(b * per, (b + 1) * per);
     const zip = await JSZip.loadAsync(templateBuf);
     const { wb, rels, sheets } = await sheetMap(zip);
-    if (!sheets['General Data'] || !sheets['1']) throw new Error('Este ficheiro não parece o template APPLA FCL.050.');
+    if (!sheets['General Data'] || !sheets['1']) throw new Error('Este ficheiro não parece o template da caderneta electrónica FCL.050.');
     let g = await zip.file(sheets['General Data']).async('string');
     g = setCell(g, 'H6', 'n', (+S.settings.logbookNo || 1) + b);
     if (S.settings.name) g = setCell(g, 'H7', 's', S.settings.name);

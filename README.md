@@ -1,7 +1,7 @@
 # Caderneta de Voo Electrónica
 
 App web (PWA) para pilotos: importa a **Caderneta de Voo** e as **Escalas** exportadas do PortalDOV, preenche a caderneta
-**EASA FCL.050** (template da APPLA) para a ANAC e mostra estatísticas, mapa de rotas, férias, assistências, simulador e mais.
+**EASA FCL.050** (template da caderneta electrónica) para a ANAC e mostra estatísticas, mapa de rotas, férias, assistências, simulador e mais.
 Pensada para o telemóvel; funciona também no PC e offline.
 
 **Abrir:** https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/ (no telemóvel: *Partilhar › Adicionar ao ecrã principal*).
@@ -14,7 +14,7 @@ Pensada para o telemóvel; funciona também no PC e offline.
 - Os dados ficam no browser de cada dispositivo (IndexedDB). Nada é enviado para servidores.
 - Para ter o PC e o telemóvel iguais: *Mais › Exportar cópia* num, *Importar cópia* no outro (as alterações mais recentes ganham).
 - Guarde as cópias (`caderneta-backup-*.json`) num sítio privado. O `.gitignore` impede que ficheiros `.json`, `.xls`, `.ics`, `.pdf`, etc. entrem no repositório.
-- O template APPLA (`.xltx`) não está no repositório: carrega-se uma vez na app (e pode ir dentro da cópia de segurança).
+- O template da caderneta electrónica (`.xltx`) não está no repositório: carrega-se uma vez na app (e pode ir dentro da cópia de segurança).
 
 ## O que lê
 
@@ -23,7 +23,7 @@ Pensada para o telemóvel; funciona também no PC e offline.
 | Caderneta de Voo (`.xls` ou `.pdf`) | PortalDOV | voos e sessões FSTD com horas reais em UTC, pré-totais → caderneta ANAC e estatísticas |
 | Escala (`.ics`) | PortalDOV | actividades, tripulação por voo, folgas, férias, assistências, simulador, formação |
 | Escala (`.xls`, é uma tabela HTML) | PortalDOV | actividades (sem tripulação) |
-| Template APPLA (`.xltx`) | APPLA | base da caderneta ANAC (fórmulas e formatação ficam intactas) |
+| Template da caderneta electrónica (`.xltx`) | fornecido ao piloto | base da caderneta ANAC (fórmulas e formatação ficam intactas) |
 | Cópia de segurança (`.json`) | esta app | sincronizar dispositivos |
 
 Escalas que se sobrepõem não ficam duplicadas (fica o registo com mais informação; no planeado, a exportação mais recente).

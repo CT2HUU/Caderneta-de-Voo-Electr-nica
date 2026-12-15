@@ -45,7 +45,7 @@ export async function importFile(file) {
     if (isZip && (e === 'xltx' || (await isApplaTemplate(buf)))) {
       const pages = await validateTemplate(buf);
       await db.set('template', { name: file.name, buf, at: new Date().toISOString() });
-      return `Template APPLA guardado (${pages} páginas).`;
+      return `Template da caderneta electrónica guardado (${pages} páginas).`;
     }
     const wb = XLSX.read(buf, { type: 'array' });
     for (const name of wb.SheetNames) {
@@ -58,7 +58,7 @@ export async function importFile(file) {
         return `Caderneta: ${f.length} voos e ${r.records.length - f.length} sessões FSTD (${M.dmy(r.records[0].date)} a ${M.dmy(r.records[r.records.length - 1].date)}).`;
       }
     }
-    throw new Error(`${file.name}: não reconheci este Excel (esperava a Caderneta de Voo do PortalDOV ou o template APPLA).`);
+    throw new Error(`${file.name}: não reconheci este Excel (esperava a Caderneta de Voo do PortalDOV ou o template da caderneta electrónica).`);
   }
   throw new Error(`${file.name}: formato não reconhecido.`);
 }

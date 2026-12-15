@@ -16,7 +16,7 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 | **Escala em iCal (.ics)** | Escala › exportar calendário | Complemento: tripulação por perna, folgas, férias, assistências, simulador, RIF, posicionamentos (DHC), voos reforçados e **tudo o que está planeado**. | Recomendado |
 | Escala em XLS | Escala › exportar Excel | Alternativa ao iCal, mas não traz a tripulação. | Não |
 | PDF da escala | — | **Não é preciso** (a app não o lê; usa o iCal). | Não |
-| Template APPLA (.xltx) | O ficheiro "Logbook FCL50 Template" da APPLA | Só para gerar o Excel/PDF para a ANAC. Carrega-se uma vez e fica no dispositivo. | Para a ANAC |
+| Template da caderneta electrónica (.xltx) | O ficheiro "Logbook FCL50 Template" | Só para gerar o Excel/PDF para a ANAC. Carrega-se uma vez e fica no dispositivo. | Para a ANAC |
 
 ### Primeira vez
 
@@ -24,7 +24,7 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 2. **Mais › Importar ficheiros › Escolher ficheiros** e escolhe a **Caderneta** do PortalDOV, em XLS ou PDF. Podes escolher vários ficheiros de uma vez (por exemplo, um PDF com os anos antigos e um XLS com o ano actual).
 3. Outra vez **Escolher ficheiros**, agora com os ficheiros **iCal** da escala, tanto os meses voados como os que estão por voar. Se as exportações se sobrepuserem não há problema, porque os repetidos são eliminados.
 4. **Mais › Definições**: nome, n.º da licença, n.º da caderneta digital, **qualificação de instrução** (Automático, sem TRI/TRE, TRI ou TRE) e **"Sou qualificado no Funchal"**.
-5. **Mais › Caderneta ANAC › Carregar template**: escolhe o `.xltx` da APPLA (só uma vez por dispositivo; também pode ir dentro da cópia de segurança).
+5. **Mais › Caderneta ANAC › Carregar template**: escolhe o `.xltx` da caderneta electrónica (só uma vez por dispositivo; também pode ir dentro da cópia de segurança).
 6. **Mais › Cópia de segurança › Exportar cópia** e guarda o `.json` num sítio teu (iCloud, Google Drive, email para ti próprio).
 
 ### Todos os meses
@@ -34,7 +34,7 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 3. Importa os dois em **Mais › Importar ficheiros**.
 4. Revê em **Voos** os voos novos: observações, tags (LVO, GO AROUND, MAYDAY…) e os ✓ "em folga", "em férias" ou "a pedido".
 5. **Exporta uma cópia de segurança** (*Exportar cópia*).
-6. Quando precisares de enviar à ANAC: **Mais › Caderneta ANAC › Gerar Excel ANAC** e/ou **PDF**, e assina com a Chave Móvel Digital, como dizem as instruções da APPLA.
+6. Quando precisares de enviar à ANAC: **Mais › Caderneta ANAC › Gerar Excel ANAC** e/ou **PDF**, e assina com a Chave Móvel Digital, como dizem as instruções da caderneta electrónica.
 
 ### Usar em dois dispositivos (telemóvel e PC)
 
@@ -122,7 +122,7 @@ As rotas voadas desenhadas em arco, com a espessura proporcional ao n.º de voos
 ![Importar e ANAC](img/14-mais-importar-anac.png)
 
 - **Importar**: caderneta (XLS ou PDF), iCal, escala XLS, cópia `.json` e template `.xltx`. A app reconhece o tipo sozinha.
-- **Caderneta ANAC**: verificações (avisos como a diferença nos Pré-Totais ou um período da caderneta em falta), **Gerar Excel ANAC** (o template da APPLA preenchido, com as fórmulas intactas e várias páginas se for preciso) e **PDF / imprimir**.
+- **Caderneta ANAC**: verificações (avisos como a diferença nos Pré-Totais ou um período da caderneta em falta), **Gerar Excel ANAC** (o template da caderneta electrónica preenchido, com as fórmulas intactas e várias páginas se for preciso) e **PDF / imprimir**.
 - **Exportar estatísticas**: Excel com todos os voos (observações, tags, ✓), escala e estatísticas por período.
 
 ![PDF ANAC](img/17-pdf-anac.png)

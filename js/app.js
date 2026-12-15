@@ -331,22 +331,22 @@ async function viewMais() {
   const typeMap = Object.entries(st.typeMap || {}).map(([k, v]) => `${k}=${v}`).join('\n');
   return `${card('Tema', `<div class="themes">${[['light', 'Claro'], ['dark', 'Escuro'], ['system', 'Sistema']].map(([k, l]) => `<button class="${st.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${l}</button>`).join('')}</div><p class="note">Também pode trocar no botão do canto superior direito.</p>`)}
   ${card('Ajuda', `<p><a href="https://github.com/CT2HUU/Caderneta-de-Voo-Electr-nica/blob/claude/project-thread-iaxq80/docs/GUIA.md" target="_blank" rel="noopener">Guia de utilização e procedimento</a>: que ficheiros importar, o que fazer todos os meses e o que faz cada ecrã.</p>`)}
-  ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS ou PDF), Escalas (iCal ou XLS), template APPLA (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
+  ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS ou PDF), Escalas (iCal ou XLS), template da caderneta electrónica (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
     <button class="btn primary block" data-act="import">Escolher ficheiros</button>
     ${S.imports.length ? `<h3>Histórico de importações</h3>${expandable('imp', S.imports.map((x) => `<li class="row"><span></span><span>${esc(x.kind)} <small>${esc(x.file)} · ${dmy(x.from)}–${dmy(x.to)}</small></span><span class="v small">${dm(x.at.slice(0, 10))}</span></li>`), 5)}` : ''}`)}
   ${card('Caderneta ANAC (EASA FCL.050)', `<div class="kv"><span>Registos (voos + FSTD)</span><span>${tot.n}</span><span>Páginas</span><span>${tot.pages} de 50</span>
       <span>Total antes</span><span>${hm(tot.pre.total)}</span><span>Nesta caderneta</span><span>${hm(tot.now.total)}</span><span>Total</span><span>${hm(tot.fin.total)}</span></div>
     <h3>Verificações</h3>${ck.map((c) => `<div class="status ${c.ok ? '' : 'no'}"><i></i><span>${esc(c.msg)}</span></div>`).join('')}
-    <h3>Template APPLA</h3><p class="small">${tpl ? `Carregado: <b>${esc(tpl.name)}</b> (${dmy(tpl.at.slice(0, 10))}).` : 'Ainda não carregou o template (ficheiro “Logbook FCL50 Template.xltx” da APPLA). Só é preciso uma vez por dispositivo; também pode ir dentro da cópia de segurança.'}</p>
+    <h3>Template da caderneta electrónica</h3><p class="small">${tpl ? `Carregado: <b>${esc(tpl.name)}</b> (${dmy(tpl.at.slice(0, 10))}).` : 'Ainda não carregou o template (ficheiro “Logbook FCL50 Template.xltx”). Só é preciso uma vez por dispositivo; também pode ir dentro da cópia de segurança.'}</p>
     <div class="btns"><button class="btn" data-act="import">${tpl ? 'Trocar template' : 'Carregar template'}</button>
     <button class="btn primary" data-act="anacxlsx" ${tpl && tot.n ? '' : 'disabled'}>Gerar Excel ANAC</button><button class="btn" data-act="print" ${tot.n ? '' : 'disabled'}>Ver / PDF</button></div>
-    <p class="note">Só voos e sessões de simulador vão para a ANAC (escala, RIF, exames, assistências, férias e folgas não). Para a ANAC, segundo a APPLA: abrir o Excel, exportar as páginas para PDF e assinar com a Chave Móvel Digital. “Ver / PDF” abre uma versão para imprimir/guardar em PDF directamente do telemóvel.</p>
+    <p class="note">Só voos e sessões de simulador vão para a ANAC (escala, RIF, exames, assistências, férias e folgas não). Para a ANAC, segundo as instruções da caderneta electrónica: abrir o Excel, exportar as páginas para PDF e assinar com a Chave Móvel Digital. “Ver / PDF” abre uma versão para imprimir/guardar em PDF directamente do telemóvel.</p>
     <details><summary class="small" style="margin-top:10px;cursor:pointer">Corrigir totais antes desta caderneta</summary>
       <div class="grid2">${preF.map(([k, l]) => `<label class="f">${l}<input data-pre="${k}" value="${hm(pre[k] || 0)}" inputmode="numeric"></label>`).join('')}
       <label class="f">Aterragens dia<input data-pre="ldg_d" value="${pre.ldg_d || 0}" inputmode="numeric"></label><label class="f">Aterragens noite<input data-pre="ldg_n" value="${pre.ldg_n || 0}" inputmode="numeric"></label></div>
       <button class="btn block" data-act="savepre">Guardar totais</button></details>`)}
   ${card('Cópia de segurança e sincronização', `<p class="small">A cópia (.json) tem tudo: voos, escalas, observações, tags, ✓, funções no simulador e definições. Para ter o PC e o telemóvel iguais: exportar num, importar no outro (as alterações mais recentes ganham).</p>
-    <label class="check"><input type="checkbox" id="bktpl" ${UI.bktpl ? 'checked' : ''}><span>Incluir o template APPLA <small>(+0,6 MB)</small></span></label>
+    <label class="check"><input type="checkbox" id="bktpl" ${UI.bktpl ? 'checked' : ''}><span>Incluir o template da caderneta electrónica <small>(+0,6 MB)</small></span></label>
     <div class="btns"><button class="btn primary" data-act="backup">Exportar cópia</button><button class="btn" data-act="restore">Importar cópia</button></div>
     <p class="note">Última cópia exportada: ${lb ? dmy(lb.slice(0, 10)) : 'nunca'}. Guarde-a num sítio privado (iCloud, Google Drive, e-mail para si). Não a ponha no GitHub.</p>`)}
   ${card('Exportar estatísticas', `<p class="small">Excel com todos os voos (com observações, tags e ✓), escala e estatísticas por período.</p><button class="btn block" data-act="statsxlsx">Exportar Excel</button>`)}
@@ -370,7 +370,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.3.2';
+const VERSION = '1.3.3';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -437,7 +437,7 @@ function askRestore(bk, msgs = []) {
   const d = bk.data || {};
   dlg.innerHTML = `<div class="dh"><h2>Importar cópia de segurança</h2><button class="x" data-act="close">×</button></div><div class="db">
     ${msgs.map((m) => `<p class="small">${esc(m)}</p>`).join('')}
-    <p>Cópia de ${dmy((bk.exported || '').slice(0, 10))}: ${d.logbook?.records?.length || 0} registos da caderneta, ${d.roster?.acts?.length || 0} actividades da escala, ${Object.keys(d.edits || {}).length} voos anotados${bk.template ? ', template APPLA' : ''}.</p>
+    <p>Cópia de ${dmy((bk.exported || '').slice(0, 10))}: ${d.logbook?.records?.length || 0} registos da caderneta, ${d.roster?.acts?.length || 0} actividades da escala, ${Object.keys(d.edits || {}).length} voos anotados${bk.template ? ', template da caderneta electrónica' : ''}.</p>
     <p class="small"><b>Juntar</b> (recomendado): mantém o que tem neste dispositivo e acrescenta o da cópia; nas anotações ganha a mais recente.<br><b>Substituir</b>: apaga o que está aqui e fica igual à cópia.</p>
   </div><div class="df"><button class="btn" data-act="restoremode" data-id="replace">Substituir</button><button class="btn primary" data-act="restoremode" data-id="merge">Juntar</button></div>`;
   dlg._bk = bk; dlg.showModal();
