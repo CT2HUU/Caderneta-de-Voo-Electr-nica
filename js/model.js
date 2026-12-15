@@ -140,6 +140,11 @@ export function derived() {
   const recs = [...S.logbook.records].sort((a, b) => (a.date + (a.dep_t || '')).localeCompare(b.date + (b.dep_t || '')));
   const imported = recs.filter((r) => r.src !== 'manual');
   const lo = imported.length ? imported[0].date : '9999', hi = imported.length ? imported[imported.length - 1].date : '0000';
+  // períodos cobertos pela caderneta: um por importação (pode haver buracos entre exportações)
+  let cover = (S.imports || []).filter((x) => x.kind === 'Caderneta' && x.from && x.to).map((x) => [x.from, x.to]);
+  if (imported.length && !cover.some(([a, b]) => imported[0].date >= a && imported[0].date <= b)) cover = [[lo, hi], ...cover];
+  if (imported.length && !cover.some(([a, b]) => hi >= a && hi <= b)) cover = [[lo, hi], ...cover];
+  const covered = (d) => cover.some(([a, b]) => d >= a && d <= b);
 
   const acts = S.roster.acts.map((a) => ({ ...a, category: codeCategory(a.code, a.category === 'Outro' ? baseCategory(a.code, '') : a.category), date: a.start.slice(0, 10) }))
     .map((a) => ({ ...a, done: a.date <= R, mins: (a.events || []).length ? a.events.reduce((s, e) => s + minsBetween(e.start, e.end), 0) : minsBetween(a.start, a.end) }));
@@ -165,7 +170,7 @@ export function derived() {
   const regModel = Object.fromEntries(items.filter((i) => i.kind === 'FLT').map((i) => [i.reg, i.model]));
   // voos da escala só fora do período coberto pela caderneta e só se já aconteceram (feito, não planeado)
   for (const l of legs) {
-    if (l.self_dhc || !l.date || (l.date >= lo && l.date <= hi)) continue; // futuros ficam como planeado (done = false)
+    if (l.self_dhc || !l.date || covered(l.date)) continue; // futuros ficam como planeado (done = false)
     const key = `E|${l.date}|${l.flight}|${l.dep}`;
     items.push({ key, kind: 'ESC', sched: schedMins(l), date: l.date, dep: l.dep, arr: l.arr, depT: l.dep_t, arrT: l.arr_t, reg: regFmt(l.reg), model: regModel[regFmt(l.reg)] || '',
       obs: 'Da escala (horas locais programadas, sem caderneta)', edit: S.edits[key] || {}, holiday: holidayName(l.date), off: offDays.get(l.date) || '', ...crewOf(l) });

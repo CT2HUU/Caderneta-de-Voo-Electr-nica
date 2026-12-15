@@ -12,16 +12,16 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 
 | Ficheiro | Onde se tira | Para quê | Obrigatório? |
 |---|---|---|---|
-| **Caderneta (XLS) do PortalDOV** | PortalDOV › Caderneta › exportar Excel | É a **fonte principal**: horas de bloco reais em UTC, aterragens de dia/noite, função (PIC/co-piloto/instrutor), sessões de simulador (FSTD) e os Pré-Totais. É só isto que vai para a caderneta da ANAC. | **Sim** |
+| **Caderneta do PortalDOV (XLS ou PDF)** | PortalDOV › Caderneta › exportar Excel ou PDF | É a **fonte principal**: horas de bloco reais em UTC, aterragens de dia/noite, função (PIC/co-piloto/instrutor), sessões de simulador (FSTD) e os Pré-Totais. É só isto que vai para a caderneta da ANAC. | **Sim** |
 | **Escala em iCal (.ics)** | Escala › exportar calendário | Complemento: tripulação por perna, folgas, férias, assistências, simulador, RIF, posicionamentos (DHC), voos reforçados e **tudo o que está planeado**. | Recomendado |
 | Escala em XLS | Escala › exportar Excel | Alternativa ao iCal, mas não traz a tripulação. | Não |
-| PDF da escala | — | **Não é preciso**. A app ainda não lê PDFs. | Não |
+| PDF da escala | — | **Não é preciso** (a app não o lê; usa o iCal). | Não |
 | Template APPLA (.xltx) | O ficheiro "Logbook FCL50 Template" da APPLA | Só para gerar o Excel/PDF para a ANAC. Carrega-se uma vez e fica no dispositivo. | Para a ANAC |
 
 ### Primeira vez
 
 1. Abre a app no telemóvel. No iPhone usa *Partilhar › Adicionar ao ecrã principal*; no Android, *Instalar app*. Assim abre como uma aplicação normal.
-2. **Mais › Importar ficheiros › Escolher ficheiros** e escolhe a **Caderneta XLS** do PortalDOV. Podes escolher vários ficheiros de uma vez (por exemplo, um por ano).
+2. **Mais › Importar ficheiros › Escolher ficheiros** e escolhe a **Caderneta** do PortalDOV, em XLS ou PDF. Podes escolher vários ficheiros de uma vez (por exemplo, um PDF com os anos antigos e um XLS com o ano actual).
 3. Outra vez **Escolher ficheiros**, agora com os ficheiros **iCal** da escala, tanto os meses voados como os que estão por voar. Se as exportações se sobrepuserem não há problema, porque os repetidos são eliminados.
 4. **Mais › Definições**: nome, n.º da licença, n.º da caderneta digital, **qualificação de instrução** (Automático, sem TRI/TRE, TRI ou TRE) e **"Sou qualificado no Funchal"**.
 5. **Mais › Caderneta ANAC › Carregar template**: escolhe o `.xltx` da APPLA (só uma vez por dispositivo; também pode ir dentro da cópia de segurança).
@@ -29,7 +29,7 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 
 ### Todos os meses
 
-1. Exporta do PortalDOV a **Caderneta XLS** do mês que acabou (ou de um período maior, porque os voos repetidos não se duplicam).
+1. Exporta do PortalDOV a **Caderneta** (XLS ou PDF) do mês que acabou (ou de um período maior, porque os voos repetidos não se duplicam).
 2. Exporta o **iCal** da escala com o mês seguinte já publicado. Para datas futuras, vale sempre a escala mais recente.
 3. Importa os dois em **Mais › Importar ficheiros**.
 4. Revê em **Voos** os voos novos: observações, tags (LVO, GO AROUND, MAYDAY…) e os ✓ "em folga", "em férias" ou "a pedido".
@@ -48,6 +48,7 @@ A app não sincroniza sozinha, porque nada passa por servidores. Para manter os 
 ### O que é contado e o que não é
 
 - **Horas de voo** vêm só da caderneta do PortalDOV. Voos que só aparecem na escala (antes ou depois do período da caderneta) aparecem como *"só escala"*, com horas programadas estimadas (≈) e 1 descolagem + 1 aterragem estimadas. Nos voos reforçados (3 ou mais pilotos) não se estima nenhuma.
+- **Períodos em falta**: cada exportação da caderneta traz os totais anteriores (Pré-Totais ou "Transporte das páginas anteriores"). Se entre duas importações faltar um período, *Mais › Caderneta ANAC* avisa entre que datas e quantas horas faltam. Importa a caderneta desse período para o aviso desaparecer.
 - **Planeado** (tudo depois da data de referência) nunca conta como feito. Vês o planeado no filtro **Planeado**.
 - Folgas, férias, assistências, RIF, exames e formação **nunca vão para a caderneta da ANAC**. Só aparecem nas estatísticas.
 
@@ -120,8 +121,8 @@ As rotas voadas desenhadas em arco, com a espessura proporcional ao n.º de voos
 
 ![Importar e ANAC](img/14-mais-importar-anac.png)
 
-- **Importar**: caderneta XLS, iCal, escala XLS, cópia `.json` e template `.xltx`. A app reconhece o tipo sozinha.
-- **Caderneta ANAC**: verificações (avisos como a diferença nos Pré-Totais), **Gerar Excel ANAC** (o template da APPLA preenchido, com as fórmulas intactas e várias páginas se for preciso) e **PDF / imprimir**.
+- **Importar**: caderneta (XLS ou PDF), iCal, escala XLS, cópia `.json` e template `.xltx`. A app reconhece o tipo sozinha.
+- **Caderneta ANAC**: verificações (avisos como a diferença nos Pré-Totais ou um período da caderneta em falta), **Gerar Excel ANAC** (o template da APPLA preenchido, com as fórmulas intactas e várias páginas se for preciso) e **PDF / imprimir**.
 - **Exportar estatísticas**: Excel com todos os voos (observações, tags, ✓), escala e estatísticas por período.
 
 ![PDF ANAC](img/17-pdf-anac.png)

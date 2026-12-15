@@ -20,7 +20,7 @@ Pensada para o telemóvel; funciona também no PC e offline.
 
 | Ficheiro | Origem | Para quê |
 |---|---|---|
-| Caderneta de Voo (`.xls`) | PortalDOV | voos e sessões FSTD com horas reais em UTC, pré-totais → caderneta ANAC e estatísticas |
+| Caderneta de Voo (`.xls` ou `.pdf`) | PortalDOV | voos e sessões FSTD com horas reais em UTC, pré-totais → caderneta ANAC e estatísticas |
 | Escala (`.ics`) | PortalDOV | actividades, tripulação por voo, folgas, férias, assistências, simulador, formação |
 | Escala (`.xls`, é uma tabela HTML) | PortalDOV | actividades (sem tripulação) |
 | Template APPLA (`.xltx`) | APPLA | base da caderneta ANAC (fórmulas e formatação ficam intactas) |
@@ -31,7 +31,7 @@ Só voos e FSTD vão para a ANAC; RIF, exames médicos, assistências, férias e
 
 ## Desenvolvimento
 
-Sem build: HTML + módulos JS. Bibliotecas em `lib/` (SheetJS 0.18.5, Apache-2.0; JSZip 3.10.1, MIT).
+Sem build: HTML + módulos JS. Bibliotecas em `lib/` (SheetJS 0.18.5, Apache-2.0; JSZip 3.10.1, MIT; pdf.js 3.11.174, Apache-2.0, só carregado ao importar um PDF).
 Dados geográficos em `data/` (aeroportos: airportsdata, MIT; terra: Natural Earth, domínio público).
 
 ```

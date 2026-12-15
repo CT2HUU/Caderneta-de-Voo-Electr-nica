@@ -130,7 +130,11 @@ export function mergeLogbook(base, imp) {
   const from = imp.records.length ? imp.records.map((r) => r.date).sort()[0] : null;
   let pre = base.pre, preFrom = base.preFrom;
   if (imp.pre && from && (!preFrom || from <= preFrom)) { pre = imp.pre; preFrom = from; }
-  return { pre, preFrom, records };
+  // todos os pré-totais recebidos, para detectar períodos em falta entre importações
+  const pres = (base.pres || (base.pre && base.preFrom ? [{ from: base.preFrom, pre: base.pre }] : [])).filter((x) => x.from !== from);
+  if (imp.pre && from) pres.push({ from, pre: imp.pre });
+  pres.sort((a, b) => a.from.localeCompare(b.from));
+  return { pre, preFrom, pres, records };
 }
 
 // ---------------- Escala exportada em "XLS" (na verdade uma tabela HTML) ----------------

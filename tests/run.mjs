@@ -2,6 +2,7 @@
 import fs from 'fs';
 import assert from 'assert/strict';
 import * as P from '../js/parse.js';
+import * as PDF from '../js/pdfparse.js';
 
 const ics = fs.readFileSync(new URL('./fixtures/escala_sintetica.ics', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('./fixtures/escala_sintetica.html', import.meta.url), 'utf8');
@@ -47,6 +48,28 @@ assert.equal(m2.records.length, 2, 'importar duas vezes não duplica');
 assert.equal(P.category('SLEV', ''), 'Licença parental');
 assert.equal(P.category('FALF', ''), 'Falta');
 assert.equal(P.category('MDTO', ''), 'Medicina no trabalho');
+
+// caderneta em PDF (folha dupla sintética com as posições do PortalDOV)
+const it = (str, cx, y, w = 24) => ({ str, x: cx - w / 2, y, w });
+const left = { items: [it('PARTIDA', 134, 519), it('DESCOLAGENS', 775, 519), it('TOTAL DA PÁGINA', 360, 104, 89),
+  it('TRANSPORTE DAS PÁGINAS ANTERIORES', 300, 78, 207),
+  it('100:00', 450, 74), it('0:00', 500, 74), it('900:00', 550, 74), it('1000:00', 600, 74), it('300', 755, 74), it('200', 795, 74),
+  ...['01/02/2025', 'ZZZ', '10:00', 'YYY', '11:30', '320', 'CSZZA', '', '', '01:30', '01:30', 'PILOTO TESTE', '1', ''].map((s, i) => it(s, [50, 110, 160, 210, 260, 320, 390, 450, 500, 550, 600, 680, 755, 795][i], 465)),
+  it('02/02/2025', 50, 447)] };
+const right = { items: [it('ATERRAGENS', 52, 519),
+  it('280', 31, 75), it('220', 70, 75), { str: '400:00 950:00', x: 93, y: 75, w: 76 }, it('500:00', 201, 75), it('400:00', 256, 75), it('0:00', 311, 75), it('100:00', 365, 75), it('50:00', 606, 75),
+  it('1', 31, 465), it('00:20', 111, 465), it('01:10', 151, 465), it('01:30', 201, 465), it('01:30', 365, 465),
+  it('02/02/25', 426, 447), it('2O06OPC1S', 516, 447), it('04:00', 606, 447), it('Teste obs', 700, 447)] };
+assert.ok(PDF.looksLikeLogbookPDF([left, right]));
+const pl = PDF.parseLogbookPDF([left, right]);
+assert.equal(pl.pre.total, 60000); assert.equal(pl.pre.night, 24000); assert.equal(pl.pre.ifr, 57000); assert.equal(pl.pre.fstd, 3000); assert.equal(pl.pre.ldg_n, 220);
+assert.equal(pl.records.length, 2);
+assert.deepEqual([pl.records[0].dep, pl.records[0].arr, pl.records[0].dep_t, pl.records[0].reg, pl.records[0].total, pl.records[0].to_d, pl.records[0].ldg_d, pl.records[0].night, pl.records[0].ifr, pl.records[0].instr],
+  ['ZZZ', 'YYY', '10:00', 'CSZZA', 90, 1, 1, 20, 70, 90]);
+assert.deepEqual([pl.records[1].kind, pl.records[1].fstd_type, pl.records[1].fstd, pl.records[1].dov_obs], ['FSTD', '2O06OPC1S', 240, 'Teste obs']);
+const m3 = P.mergeLogbook(m2, pl);
+assert.equal(m3.pres.length, 2, 'guarda os pré-totais de cada importação');
+assert.equal(m3.pres[1].from, '2025-02-01');
 
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais
 console.log('ok — todos os testes passaram');

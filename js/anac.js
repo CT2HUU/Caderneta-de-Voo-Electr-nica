@@ -3,7 +3,7 @@
 // Só voos e sessões FSTD da caderneta do PortalDOV (ou manuais) vão para a ANAC; escala, RIF, exames,
 // assistências, férias e folgas nunca entram.
 /* global JSZip */
-import { S, hm, regFmt, ref } from './model.js';
+import { S, hm, regFmt, ref, dmy } from './model.js';
 import { recordKey } from './parse.js';
 
 export const ROWS = 50, PAGES = 50;
@@ -28,6 +28,18 @@ export function anacRecords() {
 }
 
 /** Verificações antes de exportar (a caderneta da APPLA mostra círculos verdes/vermelhos para isto). */
+/** Períodos em falta: o total dos pré-totais de uma importação não bate com os anteriores + voos importados até lá. */
+export function gaps() {
+  const pres = S.logbook.pres || []; const out = [];
+  for (let i = 1; i < pres.length; i++) {
+    const a = pres[i - 1], b = pres[i];
+    const between = S.logbook.records.filter((r) => r.kind === 'FLT' && r.date >= a.from && r.date < b.from);
+    const missing = b.pre.total - (a.pre.total + between.reduce((s, r) => s + r.total, 0));
+    if (Math.abs(missing) > 1) out.push({ last: between.length ? between[between.length - 1].date : a.from, to: b.from, missing });
+  }
+  return out;
+}
+
 export function checks() {
   const pre = S.logbook.pre; const out = [];
   if (!pre) out.push({ ok: false, msg: 'Sem pré-totais: importe a Caderneta do PortalDOV ou escreva-os à mão.' });
@@ -37,6 +49,9 @@ export function checks() {
       : { ok: false, msg: `Pré-totais: SE + ME + MP = ${hm(pre.se + pre.me + pre.mp)} mas Total = ${hm(pre.total)} (diferença ${diff > 0 ? '+' : '−'}${hm(Math.abs(diff))}). Pode corrigir em baixo.` });
     const fn = pre.pic + pre.cop + pre.dual + pre.instr;
     if (fn < pre.total) out.push({ ok: true, msg: `Funções (PIC + CoP + Duplo + Instr.) = ${hm(fn)} para ${hm(pre.total)} de total (normal se houver horas sem função atribuída).` });
+  }
+  for (const g of gaps()) {
+    out.push({ ok: false, msg: `Falta um período da caderneta entre ${dmy(g.last)} e ${dmy(g.to)}: os pré-totais da importação que começa em ${dmy(g.to)} diferem em ${g.missing > 0 ? "+" : "−"}${hm(Math.abs(g.missing))} de voo da soma das importações anteriores. Importe a caderneta (PDF ou XLS) desse período.` });
   }
   const bad = anacRecords().filter((r) => r.kind === 'FLT' && r.se + r.me + r.mp !== r.total);
   if (bad.length) out.push({ ok: false, msg: `${bad.length} voo(s) em que SE + ME + MP ≠ Total.` });

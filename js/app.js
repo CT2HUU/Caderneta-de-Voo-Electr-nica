@@ -73,7 +73,7 @@ function viewResumo() {
     <div class="kv" style="margin-top:12px"><span>Noite</span><span>${hm(st.night)}</span><span>IFR</span><span>${hm(st.ifr)}</span><span>PIC</span><span>${hm(st.pic)}</span>
     <span>Co-piloto</span><span>${hm(st.cop)}</span><span>Instrutor</span><span>${hm(st.instr)}</span><span>Descolagens</span><span>${st.to}</span>
     <span>Voos em feriado</span><span>${st.holidays.length}</span><span>Em folga · em férias · a pedido</span><span>${st.flags.folga} · ${st.flags.ferias} · ${st.flags.pedido}</span></div>
-    ${st.estOps || st.augmented ? `<p class="note">${st.estOps} voo(s) só da escala (antes/depois do período da caderneta) contam 1 descolagem + 1 aterragem estimadas${st.augmented ? `; ${st.augmented} reforçado(s) com 3+ pilotos não contam` : ''}. Dia/noite só com a caderneta.</p>` : ''}`)}
+    ${st.estOps || st.augmented ? `<p class="note">${st.estOps} voo(s) só da escala (em datas sem caderneta importada) contam 1 descolagem + 1 aterragem estimadas${st.augmented ? `; ${st.augmented} reforçado(s) com 3+ pilotos não contam` : ''}. Dia/noite só com a caderneta.</p>` : ''}`)}
   ${card('Recência (90 dias)', `<div class="kv"><span>Descolagens</span><span class="${rc.to >= 3 ? 'ok' : 'bad'}">${rc.to}</span><span>Aterragens</span><span class="${rc.ldg >= 3 ? 'ok' : 'bad'}">${rc.ldg}</span>
     <span>3 aterragens válidas até</span><span>${rc.until ? dmy(rc.until) : '—'}</span></div><p class="note">FCL.060(b): 3 descolagens e 3 aterragens nos últimos 90 dias (não contabiliza simulador).${rc.est ? ` Inclui ${rc.est} estimada(s) de voos só da escala.` : ''}</p>`)}
   ${watchHTML()}
@@ -125,7 +125,7 @@ function banner() {
 
 function emptyState() {
   return `<section class="card empty"><h2>Bem-vindo à caderneta</h2>
-  <p>Importe a <b>Caderneta de Voo</b> (XLS) e as <b>Escalas</b> (iCal ou XLS) exportadas do PortalDOV. Pode escolher vários ficheiros de uma vez; escalas que se sobrepõem não ficam duplicadas.</p>
+  <p>Importe a <b>Caderneta de Voo</b> (XLS ou PDF) e as <b>Escalas</b> (iCal ou XLS) exportadas do PortalDOV. Pode escolher vários ficheiros de uma vez; escalas que se sobrepõem não ficam duplicadas.</p>
   <div class="btns" style="justify-content:center"><button class="btn primary" data-act="import">Importar ficheiros</button><button class="btn" data-act="restore">Restaurar cópia</button></div>
   <p class="note">Os dados ficam guardados só neste dispositivo. Para ter o mesmo no PC e no telemóvel, exporte uma cópia de segurança num e importe-a no outro.</p>
   <button class="more" data-act="demo">Experimentar com dados de demonstração</button></section>`;
@@ -331,7 +331,7 @@ async function viewMais() {
   const typeMap = Object.entries(st.typeMap || {}).map(([k, v]) => `${k}=${v}`).join('\n');
   return `${card('Tema', `<div class="themes">${[['light', 'Claro'], ['dark', 'Escuro'], ['system', 'Sistema']].map(([k, l]) => `<button class="${st.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${l}</button>`).join('')}</div><p class="note">Também pode trocar no botão do canto superior direito.</p>`)}
   ${card('Ajuda', `<p><a href="https://github.com/CT2HUU/Caderneta-de-Voo-Electr-nica/blob/claude/project-thread-iaxq80/docs/GUIA.md" target="_blank" rel="noopener">Guia de utilização e procedimento</a>: que ficheiros importar, o que fazer todos os meses e o que faz cada ecrã.</p>`)}
-  ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS), Escalas (iCal ou XLS), template APPLA (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
+  ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS ou PDF), Escalas (iCal ou XLS), template APPLA (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
     <button class="btn primary block" data-act="import">Escolher ficheiros</button>
     ${S.imports.length ? `<h3>Histórico de importações</h3>${expandable('imp', S.imports.map((x) => `<li class="row"><span></span><span>${esc(x.kind)} <small>${esc(x.file)} · ${dmy(x.from)}–${dmy(x.to)}</small></span><span class="v small">${dm(x.at.slice(0, 10))}</span></li>`), 5)}` : ''}`)}
   ${card('Caderneta ANAC (EASA FCL.050)', `<div class="kv"><span>Registos (voos + FSTD)</span><span>${tot.n}</span><span>Páginas</span><span>${tot.pages} de 50</span>
@@ -370,7 +370,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.2.1';
+const VERSION = '1.3.0';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();

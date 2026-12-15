@@ -3,6 +3,7 @@
 import { parseLogbookRows, parseICS, parseRosterHTML, looksLikeLogbook } from './parse.js';
 import * as M from './model.js';
 import { validateTemplate } from './anac.js';
+import { pdfPages, parseLogbookPDF, looksLikeLogbookPDF } from './pdfparse.js';
 import * as db from './db.js';
 
 const ext = (n) => (n.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
@@ -31,7 +32,13 @@ export async function importFile(file) {
     return { backup: bk };
   }
   if (head.startsWith('%PDF') || e === 'pdf') {
-    throw new Error(`${file.name}: os PDF do PortalDOV ainda não são lidos. Use a Caderneta em XLS e a Escala em iCal (ou XLS).`);
+    const pages = await pdfPages(buf);
+    if (!looksLikeLogbookPDF(pages)) throw new Error(`${file.name}: só sei ler o PDF da Caderneta de Voo do PortalDOV. Para a escala use o iCal (ou XLS).`);
+    const r = parseLogbookPDF(pages);
+    if (!r.records.length) throw new Error(`${file.name}: caderneta sem voos.`);
+    await M.importLogbook(r, file.name);
+    const f = r.records.filter((x) => x.kind === 'FLT');
+    return `Caderneta (PDF): ${f.length} voos e ${r.records.length - f.length} sessões FSTD (${M.dmy(r.records[0].date)} a ${M.dmy(r.records[r.records.length - 1].date)}).`;
   }
   const isZip = b[0] === 0x50 && b[1] === 0x4b, isOle = b[0] === 0xd0 && b[1] === 0xcf;
   if (isZip || isOle) {
