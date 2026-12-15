@@ -308,7 +308,7 @@ function escFerias() {
   const L = M.leave(UI.year);
   return card(`Férias ${L.year}`, `<div class="kpis">${kpi(L.total, 'direito (dias)')}${kpi(L.done, 'gozados')}${kpi(L.planned, 'planeados')}${kpi(`<em class="${L.remaining < 0 ? 'bad' : ''}">${L.remaining}</em>`, 'por marcar')}</div>
     ${L.byCode.length ? `<table class="t" style="margin-top:10px"><tr><th>Código</th><th>Gozados</th><th>Planeados</th></tr>${L.byCode.map((c) => `<tr><td>${esc(c.code)}</td><td>${c.done}</td><td>${c.planned}</td></tr>`).join('')}</table>` : ''}
-    <p class="note">Último dia de férias: ${L.last ? dmy(L.last) : '—'}. Direito anual editável em Mais › Definições (por defeito 40 dias).</p>`, yearSel(L.year))
+    <p class="note">Último dia de férias: ${L.last ? dmy(L.last) : '—'}. Direito anual editável em Mais › Definições (por defeito 42 dias).</p>`, yearSel(L.year))
     + card('Histórico', L.blocks.length ? expandable('lv', L.blocks.map((b) => `<li class="row"><span></span><span><b>${dmy(b.from)}${b.to !== b.from ? ' – ' + dmy(b.to) : ''}</b> <small>${esc(b.code)}${b.planned ? ' · planeado' : ''}</small></span><span class="v">${plural(b.days, 'dia', 'dias')}</span></li>`), 12) : '<p class="muted">Sem férias nas escalas importadas.</p>')
     + (() => { const ab = M.absences(UI.year); return ab.some((x) => x.all || x.planned) ? card(`Licença parental e faltas ${L.year}`, `<table class="t"><tr><th></th><th>Este ano</th><th>Planeado</th><th>Sempre</th><th>Último</th></tr>${ab.map((x) => `<tr><td>${x.cat}</td><td>${x.year}</td><td>${x.planned}</td><td>${x.all}</td><td>${x.last ? dm(x.last) : '—'}</td></tr>`).join('')}</table><p class="note">Licença parental = SLEV; falta = FALF (dias na escala).</p>`) : ''; })()
         + (L.years.length ? card('Por ano', `<table class="t"><tr><th>Ano</th><th>Gozados</th><th>Planeados</th></tr>${L.years.map((y) => `<tr><td>${y.year}</td><td>${y.done}</td><td>${y.planned}</td></tr>`).join('')}</table>`) : '');
@@ -425,7 +425,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.7.0';
+const VERSION = '1.7.1';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();

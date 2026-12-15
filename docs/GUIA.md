@@ -131,7 +131,7 @@ As rotas voadas desenhadas em arco, com a espessura proporcional ao n.º de voos
 
 ![Férias](img/09-ferias.png)
 
-**Férias**: dias gozados e dias restantes face ao direito anual (40 dias por defeito, editável), mais as ausências (licença parental, faltas).
+**Férias**: dias gozados e dias restantes face ao direito anual (42 dias por defeito, editável), mais as ausências (licença parental, faltas).
 
 ![Assistências](img/10-assistencias.png)
 

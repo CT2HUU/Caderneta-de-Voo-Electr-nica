@@ -6,7 +6,7 @@ import { recordKey, mergeLogbook, mergeRoster, category as baseCategory } from '
 export const DEFAULT_TAGS = ['LVO', 'GO AROUND', 'MAYDAY', 'PANPAN', 'DIVERSION', 'RTO', 'AUTOLAND', 'MANUAL LDG', 'LINE CHECK', 'TRAINING', 'REFRESCAMENTO'];
 export const DEFAULT_SETTINGS = {
   theme: 'system', name: '', licence: '', address: '', logbookNo: 1,
-  leaveTotal: 40, standbyLimit: 12, refDate: '',
+  leaveTotal: 42, standbyLimit: 12, refDate: '',
   tags: DEFAULT_TAGS,
   // a primeira regra que encaixa no código da sessão ganha
   roleRules: { REF: 'Aluno', OPC: 'Aluno', ATRAB: 'Aluno', SIMUMAD: 'Instrutor', '2O06': 'Instrutor' },
@@ -46,6 +46,8 @@ const KEYS = Object.keys(EMPTY());
 export async function load() {
   for (const k of KEYS) { const v = await db.get(k); if (v != null) S[k] = v; }
   S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...S.settings };
+  // o antigo valor por defeito (40) passa a 42; um valor escolhido pelo piloto mantém-se
+  if (+S.settings.leaveTotal === 40 && !S.settings._leave42) { S.settings.leaveTotal = 42; S.settings._leave42 = true; await db.set('settings', S.settings); }
   invalidate();
 }
 export async function save(...keys) { for (const k of (keys.length ? keys : KEYS)) await db.set(k, S[k]); invalidate(); }
@@ -591,6 +593,7 @@ export async function restore(bk, mode = 'merge') {
     S.imports = unionBy(S.imports, d.imports, (m) => m.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
     if ((d.settings?._t || 0) > (S.settings._t || 0)) S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings };
   }
+  if (+S.settings.leaveTotal === 40 && !S.settings._leave42) { S.settings.leaveTotal = 42; S.settings._leave42 = true; }
   S.meta = { ...S.meta, demo: !!d.meta?.demo && mode === 'replace', lastBackup: [S.meta?.lastBackup || '', d.meta?.lastBackup || '', bk.exported || ''].sort().pop() };
   await save();
   return { records: S.logbook.records.length, acts: S.roster.acts.length, edits: Object.keys(S.edits).length };
