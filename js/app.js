@@ -146,7 +146,7 @@ function viewVoos() {
   const list = base.filter((i) => !q || [i.dep, i.arr, i.reg, i.model, i.fstdType, i.obs, i.remarks, i.flightNo, i.date, dmy(i.date), ...(i.tags || []), ...(i.pilots || []), ...(i.chiefs || [])].join(' ').toUpperCase().includes(q));
   if (!plan) list.reverse();
   const lim = UI.vlim || 150;
-  let html = `${banner()}<div class="search"><input type="search" id="q" placeholder="Procurar (aeroporto, matrícula, tag, nome…)" value="${esc(UI.q || '')}"><button class="btn" data-act="addflight" title="Lançar voo à mão">+ Voo</button></div>
+  let html = `${banner()}<div class="search"><input type="search" id="q" placeholder="Procurar (aeroporto, matrícula, tag, nome…)" value="${esc(UI.q || '')}"><button class="btn" data-act="addflight" title="Lançar voo manualmente">+ Voo</button></div>
   <div class="seg">${[['plan', 'Planeado'], ['all', 'Todos'], ['flt', 'Voos'], ['fstd', 'Simulador'], ['tags', 'Com tags/obs.'], ['hol', 'Feriados'], ['flags', 'Folga/férias/pedido'], ['esc', 'Só escala']].map(([k, l]) => `<button class="chip ${UI.vf === k ? 'on' : ''}" data-act="vf" data-id="${k}">${l}</button>`).join('')}</div>`;
   let month = '';
   for (const i of list.slice(0, lim)) {
@@ -209,8 +209,8 @@ function manualForm(rec) {
   const t = (id, label) => f(id, label, r[id] ? hm(r[id]) : '', 'text', 'inputmode="numeric" placeholder="h:mm"');
   const recs = S.logbook.records.filter((x) => x.kind === 'FLT');
   const dl = (id, vals) => `<datalist id="${id}">${[...new Set(vals.filter(Boolean))].sort().map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`;
-  dlg.innerHTML = `<div class="dh"><h2>${rec ? 'Editar voo' : 'Lançar voo à mão'}</h2><button class="x" data-act="close">×</button></div><div class="db">
-    <p class="note">Para voos que não estão no PortalDOV (por exemplo voos de recreio nas folgas). Entram na caderneta ANAC e nas estatísticas e as importações nunca os substituem.</p>
+  dlg.innerHTML = `<div class="dh"><h2>${rec ? 'Editar voo' : 'Lançar voo manualmente'}</h2><button class="x" data-act="close">×</button></div><div class="db">
+    <p class="note">Para voos que não estão no PortalDOV (por exemplo voos de recreio). Entram na caderneta ANAC e nas estatísticas e as importações nunca os substituem.</p>
     <label class="f">Tipo<select id="m_kind"><option value="FLT" ${r.kind === 'FLT' ? 'selected' : ''}>Voo</option><option value="FSTD" ${r.kind === 'FSTD' ? 'selected' : ''}>Sessão de simulador (FSTD)</option></select></label>
     ${f('date', 'Data', r.date, 'date')}
     <div id="m_flt" ${r.kind === 'FSTD' ? 'hidden' : ''}><div class="grid2">${f('dep', 'De (IATA ou ICAO)', r.dep, 'text', 'maxlength="4" autocapitalize="characters"')}${f('arr', 'Para (IATA ou ICAO)', r.arr, 'text', 'maxlength="4" autocapitalize="characters"')}
@@ -358,7 +358,7 @@ async function viewMais() {
   ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS ou PDF), Escalas (iCal ou XLS), template da caderneta electrónica (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
     <button class="btn primary block" data-act="import">Escolher ficheiros</button>
     <button class="btn block" data-act="paste" style="margin-top:8px">Colar escala (iCal) copiada</button><p class="note">No iPhone/iPad: partilhe o .ics com o atalho “Copiar para a Caderneta” (ver o guia) e toque aqui.</p>
-    <button class="btn block" data-act="addflight" style="margin-top:8px">Lançar voo à mão</button><p class="note">Para voos fora do PortalDOV (ex.: recreio nas folgas). Também em Voos › + Voo.</p>
+    <button class="btn block" data-act="addflight" style="margin-top:8px">Lançar voo manualmente</button><p class="note">Para voos fora do PortalDOV (ex.: voos de recreio). Também em Voos › + Voo.</p>
     ${S.imports.length ? `<h3>Histórico de importações</h3>${expandable('imp', S.imports.map((x) => `<li class="row"><span></span><span>${esc(x.kind)} <small>${esc(x.file)} · ${dmy(x.from)}–${dmy(x.to)}</small></span><span class="v small">${dm(x.at.slice(0, 10))}</span></li>`), 5)}` : ''}`)}
   ${card('Caderneta ANAC (EASA FCL.050)', `<div class="kv"><span>Registos (voos + FSTD)</span><span>${tot.n}</span><span>Páginas</span><span>${tot.pages} de 50</span>
       <span>Total antes</span><span>${hm(tot.pre.total)}</span><span>Nesta caderneta</span><span>${hm(tot.now.total)}</span><span>Total</span><span>${hm(tot.fin.total)}</span></div>
@@ -398,7 +398,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();

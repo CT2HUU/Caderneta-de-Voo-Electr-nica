@@ -56,7 +56,7 @@ Se o botão não conseguir ler a área de transferência, abre-se uma caixa: man
 
 ### Voos fora do PortalDOV
 
-Voos de recreio, de aeroclube ou outros que não estejam no PortalDOV lançam-se à mão em *Voos › + Voo* (ver abaixo). Exporta a cópia de segurança depois, porque estes voos só existem na app.
+Voos de recreio, de aeroclube ou outros que não estejam no PortalDOV lançam-se manualmente em *Voos › + Voo* (ver abaixo). Exporta a cópia de segurança depois, porque estes voos só existem na app.
 
 ### Usar em dois dispositivos (telemóvel e PC)
 
@@ -111,11 +111,11 @@ A lista de voos e sessões de simulador, com pesquisa e os mesmos filtros de per
 
 ![Editar voo](img/07-voo-editar.png)
 
-Toca num voo para escrever **observações**, pôr **tags** (LVO, GO AROUND, MAYDAY, PANPAN, AVARIA… e as tuas, que acrescentas nas Definições) e marcar **em folga / em férias / a pedido das escalas**. Também dá para criar um voo à mão.
+Toca num voo para escrever **observações**, pôr **tags** (LVO, GO AROUND, MAYDAY, PANPAN, AVARIA… e as tuas, que acrescentas nas Definições) e marcar **em folga / em férias / a pedido das escalas**. Também dá para lançar um voo manualmente.
 
-![Lançar voo à mão](img/20-voo-manual.png)
+![Lançar voo manualmente](img/20-voo-manual.png)
 
-**Lançar voo à mão** (*Voos › + Voo* ou *Mais › Lançar voo à mão*): para voos que não estão no PortalDOV, por exemplo voos de recreio nas folgas. Tem todos os campos da caderneta ANAC: aeroportos em IATA ou ICAO (LPCS, LPEV…), modelo e matrícula livres, operação multipiloto ou monopiloto (SE/ME), tempos, descolagens e aterragens, comandante e observações. Se deixares o tempo total vazio, é calculado pelas horas. Depois de guardar podes juntar tags e ✓, e mais tarde **Editar dados do voo** ou **Apagar**. Estes voos entram na caderneta ANAC e nas estatísticas, e as importações do PortalDOV nunca os substituem.
+**Lançar voo manualmente** (*Voos › + Voo* ou *Mais › Lançar voo manualmente*): para voos que não estão no PortalDOV, por exemplo voos de recreio. Tem todos os campos da caderneta ANAC: aeroportos em IATA ou ICAO (LPCS, LPEV…), modelo e matrícula livres, operação multipiloto ou monopiloto (SE/ME), tempos, descolagens e aterragens, comandante e observações. Se deixares o tempo total vazio, é calculado pelas horas. Depois de guardar podes juntar tags e ✓, e mais tarde **Editar dados do voo** ou **Apagar**. Estes voos entram na caderneta ANAC e nas estatísticas, e as importações do PortalDOV nunca os substituem.
 
 ### Mapa
 
