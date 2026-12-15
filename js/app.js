@@ -61,14 +61,14 @@ function viewResumo() {
     `<li class="row"><span class="n">${i + 1}</span><span><b>${esc(r)}</b> <small>${esc(o.model || '')} · última ${dmy(o.last)}</small></span><span class="v">${o.n}<small>${hm(o.mins)}</small></span></li>`);
   const models = [...st.models.entries()].sort((a, b) => b[1].n - a[1].n).map(([m, o]) =>
     `<li class="row"><span class="n"></span><span><b>${esc(m)}</b> <small>última ${dmy(o.last)}</small></span><span class="v">${o.n}<small>${hm(o.mins)}</small></span></li>`);
-  const fl = (i) => (i ? `<b>${i.est ? '~' : ''}${hm(i.total)}</b> <span class="muted">${i.dep}–${i.arr} · ${dmy(i.date)}${i.reg ? ' · ' + esc(i.reg) : ''}${i.est ? ' · programado (escala)' : ''}</span>` : '—');
+  const fl = (i) => (i ? `<b>${i.est ? '~' : ''}${hm(i.total)}</b> <span class="muted">${i.dep}–${i.arr} · ${dmy(i.date)}${i.reg ? ' · ' + esc(i.reg) : ''}${i.est ? ' · planeado (escala)' : ''}</span>` : '—');
   const tr = M.trainingHours(p); const sim = M.simSummary(p);
   const crew = M.crewRanking(p);
   const crewHTML = Object.entries(crew).map(([g, l]) => `<h3>${g}</h3>` + (l.length ? expandable('crew' + g, l.map((c, i) => `<li class="row"><span class="n">${i + 1}</span><span>${esc(c.name)} <small>${c.role} · último ${dmy(c.last)}</small></span><span class="v">${c.n}</span></li>`), 5) : '<p class="muted small">Sem dados da escala (iCal) neste período.</p>')).join('');
   const lt = M.lastTimes();
   return `${banner()}${periodChips()}
   ${card(`${p.label} <span class="muted small">${p.id === 'all' ? '' : 'desde ' + dmy(M.addDays(p.from, 1))}</span>`, `<div class="kpis">
-    ${kpi(st.flights, 'voos' + (st.fromRoster ? ` <small>(${st.fromRoster} só escala)</small>` : ''))}${st.total || !st.estTotal ? kpi(hm(st.total), 'horas de voo' + (st.estTotal ? ` <small>(+~${hm(st.estTotal)} escala)</small>` : '')) : kpi('~' + hm(st.estTotal), 'horas programadas (escala)')}
+    ${kpi(st.flights, 'voos' + (st.fromRoster ? ` <small>(${st.fromRoster} só escala)</small>` : ''))}${st.total || !st.estTotal ? kpi(hm(st.total), 'horas de voo' + (st.estTotal ? ` <small>(+~${hm(st.estTotal)} escala)</small>` : '')) : kpi('~' + hm(st.estTotal), 'horas planeadas (escala)')}
     ${kpi(st.ldg, 'aterragens' + (st.ldgN ? ` (${st.ldgN} noite)` : '') + (st.estOps ? ` <small>· ${st.estOps} estimadas</small>` : ''))}${kpi(st.fstdN ? `${st.fstdN} <small>· ${hm(st.fstdMins)}</small>` : '0', 'sessões FSTD')}</div>
     <div class="kv" style="margin-top:12px"><span>Noite</span><span>${hm(st.night)}</span><span>IFR</span><span>${hm(st.ifr)}</span><span>PIC</span><span>${hm(st.pic)}</span>
     <span>Co-piloto</span><span>${hm(st.cop)}</span><span>Instrutor</span><span>${hm(st.instr)}</span><span>Descolagens</span><span>${st.to}</span>
@@ -96,11 +96,11 @@ function viewPlaneado(p, st) {
   });
   const crew = M.crewRanking(p);
   return `${banner()}${periodChips()}
-  ${card(`Planeado <span class="muted small">depois de ${dmy(M.ref())}${ps.until ? ' até ' + dmy(ps.until) : ''}</span>`, `<div class="kpis">${kpi(st.flights, 'voos planeados')}${kpi(hm(st.total), 'horas programadas*')}${kpi(ps.duties, 'serviços de voo')}${kpi(st.holidays.length, 'voos em feriado')}</div>
+  ${card(`Planeado <span class="muted small">depois de ${dmy(M.ref())}${ps.until ? ' até ' + dmy(ps.until) : ''}</span>`, `<div class="kpis">${kpi(st.flights, 'voos planeados')}${kpi(hm(st.total), 'horas planeadas*')}${kpi(ps.duties, 'serviços de voo')}${kpi(st.holidays.length, 'voos em feriado')}</div>
     <div class="kv" style="margin-top:12px"><span>Dias de férias</span><span>${ps.leave}</span><span>Folgas</span><span>${ps.off}</span><span>Assistências</span><span>${ps.standby}</span>
     <span>Simulador</span><span>${ps.sim}</span><span>Formação / RIF</span><span>${ps.training}</span><span>Exames médicos / medicina no trabalho</span><span>${ps.medical}</span>${ps.parental ? `<span>Licença parental</span><span>${ps.parental}</span>` : ''}</div>
-    <p class="note">* Estimadas a partir da escala (horas programadas, convertidas dos fusos locais). O planeado nunca entra nas outras estatísticas nem na caderneta ANAC; quando a data passa, conta como feito.</p>`)}
-  ${card('Voo mais longo e mais curto (programado)', `<div class="kv" style="grid-template-columns:auto 1fr"><span>Mais longo</span><span>${st.longest ? `<b>${hm(st.longest.total)}</b> <span class="muted">${st.longest.dep}–${st.longest.arr} · ${dmy(st.longest.date)}</span>` : '—'}</span><span>Mais curto</span><span>${st.shortest ? `<b>${hm(st.shortest.total)}</b> <span class="muted">${st.shortest.dep}–${st.shortest.arr} · ${dmy(st.shortest.date)}</span>` : '—'}</span></div>`)}
+    <p class="note">* Estimadas a partir da escala (horas planeadas, convertidas dos fusos locais). O planeado nunca entra nas outras estatísticas nem na caderneta ANAC; quando a data passa, conta como feito.</p>`)}
+  ${card('Voo mais longo e mais curto (planeado)', `<div class="kv" style="grid-template-columns:auto 1fr"><span>Mais longo</span><span>${st.longest ? `<b>${hm(st.longest.total)}</b> <span class="muted">${st.longest.dep}–${st.longest.arr} · ${dmy(st.longest.date)}</span>` : '—'}</span><span>Mais curto</span><span>${st.shortest ? `<b>${hm(st.shortest.total)}</b> <span class="muted">${st.shortest.dep}–${st.shortest.arr} · ${dmy(st.shortest.date)}</span>` : '—'}</span></div>`)}
   ${card(`Destinos planeados <span class="muted small">${st.ops.size}</span>`, ap.length ? expandable('apP', ap, 10) : '<p class="muted">Sem voos planeados nas escalas importadas.</p>')}
   ${card('Simulador e formação planeados', `<table class="t"><tr><th>Simulador</th><th>Sessões</th><th>Horas</th></tr>${sim.map((s) => `<tr><td>${s.role}</td><td>${s.n}</td><td>${hm(s.mins)}</td></tr>`).join('')}</table>
     <table class="t" style="margin-top:10px"><tr><th>Formação</th><th>Dias</th><th>Horas</th></tr>${tr.map((x) => `<tr><td>${x.label}</td><td>${x.n}</td><td>${hm(x.mins)}</td></tr>`).join('')}</table>`)}
@@ -157,7 +157,7 @@ function viewVoos() {
       ? `<div class="flight" data-act="open" data-key="${esc(i.key)}"><div class="d"><b>${i.date.slice(8)}</b><span>${wd(i.date)}</span></div><div><div class="r">Simulador <small>${esc(i.fstdType)}</small></div><div class="s">${i.tags.map(tagHTML).join('')}${esc(i.obs)}${flags.length ? ' · ' + flags.join(' · ') : ''}</div></div><div class="t">${hm(i.fstd)}<small>FSTD</small></div></div>`
       : `<div class="flight" data-act="open" data-key="${esc(i.key)}"><div class="d"><b>${i.date.slice(8)}</b><span>${wd(i.date)}</span></div><div><div class="r">${i.dep} → ${i.arr} <small>${esc(i.flightNo || '')}</small>${!i.done ? '<span class="badge" style="color:var(--acc2);border-color:var(--acc2)">planeado</span>' : i.kind === 'ESC' ? '<span class="badge">escala</span>' : ''}${i.manual ? '<span class="badge">manual</span>' : ''}</div><div class="s">${i.tags.map(tagHTML).join('')}${esc([i.reg, i.model].filter(Boolean).join(' · '))}${flags.length ? ' · ' + esc(flags.join(' · ')) : ''}${i.remarks ? ' · ✎' : ''}</div></div><div class="t">${i.total ? hm(i.total) : i.sched && !i.done ? '~' + hm(i.sched) : '—'}<small>${i.depT || ''}${i.kind === 'ESC' ? ' LT' : i.depT ? 'Z' : ''}</small></div></div>`;
   }
-  if (plan) html = html.replace('<div class="month">', '<p class="pad note">Voos da escala ainda por fazer (horas locais, duração programada estimada). Não contam nas estatísticas nem na ANAC.</p><div class="month">');
+  if (plan) html = html.replace('<div class="month">', '<p class="pad note">Voos da escala ainda por fazer (horas locais, duração planeada estimada). Não contam nas estatísticas nem na ANAC.</p><div class="month">');
   if (!list.length) html += `<p class="pad muted">${plan ? 'Sem voos planeados nas escalas importadas.' : 'Nada encontrado.'}</p>`;
   if (list.length > lim) html += `<button class="more" data-act="vmore">Mostrar mais (${list.length - lim})</button>`;
   return html;
@@ -181,7 +181,7 @@ function openFlight(key) {
     <label class="f">Observações<textarea id="rm" placeholder="Notas sobre este voo">${esc(i.remarks)}</textarea></label>
     <label class="f">Tags</label><div class="tagpick" id="tp">${allTags.map((t) => `<button type="button" class="${i.tags.includes(t) ? 'on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}<button type="button" data-act="newtag">+ nova</button></div>
     <div style="margin-top:12px">${tri('folga', 'Feito em dia de folga', i.off === 'Folga' && 'folga')}${tri('ferias', 'Feito em férias', i.off === 'Férias' && 'férias')}${tri('pedido', 'A pedido das escalas')}</div>
-    ${i.kind === 'ESC' ? '<p class="note">Este voo vem só da escala (horas locais programadas). Não entra na caderneta ANAC; quando importar a Caderneta do PortalDOV deste período, é substituído.</p>' : ''}
+    ${i.kind === 'ESC' ? '<p class="note">Este voo vem só da escala (horas locais planeadas). Não entra na caderneta ANAC; quando importar a Caderneta do PortalDOV deste período, é substituído.</p>' : ''}
     ${i.manual ? '<div class="btns"><button class="btn" data-act="editmanual">Editar dados do voo</button><button class="btn danger" data-act="delmanual">Apagar voo</button></div>' : ''}
   </div><div class="df"><button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-act="saveflight">Guardar</button></div>`;
   dlg.dataset.key = key;
@@ -370,7 +370,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();

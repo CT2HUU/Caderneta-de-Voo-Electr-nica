@@ -98,7 +98,7 @@ export function holidays(y) {
 }
 export const holidayName = (iso) => (iso ? holidays(+iso.slice(0, 4)).get(iso) || '' : '');
 
-// fuso horário de cada aeroporto (dado pelo módulo do mapa) para estimar horas programadas da escala
+// fuso horário de cada aeroporto (dado pelo módulo do mapa) para estimar horas planeadas da escala
 let tzOf = () => null;
 export const setTzLookup = (f) => { tzOf = f; invalidate(); };
 function localToUTC(date, time, tz) {
@@ -111,7 +111,7 @@ function localToUTC(date, time, tz) {
     return guess - (shown - guess);
   } catch { return guess; }
 }
-/** Duração programada (min) de uma perna da escala, com horas locais de partida e chegada. */
+/** Duração planeada (min) de uma perna da escala, com horas locais de partida e chegada. */
 export function schedMins(l) {
   if (!l.dep_t || !l.arr_t) return 0;
   const a = localToUTC(l.date, l.dep_t, tzOf(l.dep)); let b = localToUTC(l.date, l.arr_t, tzOf(l.arr));
@@ -151,7 +151,7 @@ export function derived() {
   const offDays = new Map();
   for (const a of acts) if (a.category === 'Folga' || a.category === 'Férias') if (!offDays.has(a.date)) offDays.set(a.date, a.category);
   const legs = S.roster.legs;
-  // a mesma perna na escala (horas locais programadas) e na caderneta (UTC real): mesma origem/destino e horas próximas
+  // a mesma perna na escala (horas locais planeadas) e na caderneta (UTC real): mesma origem/destino e horas próximas
   const tmin = (t) => { const m = /^(\d\d):(\d\d)/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : 0; };
   const gap = (l, r) => Math.abs(daysBetween(r.date, l.date) * 1440 + tmin(l.dep_t) - tmin(r.dep_t));
   const usedLegs = new Set();
@@ -182,7 +182,7 @@ export function derived() {
     if (l.self_dhc || !l.date || covered(l.date) || usedLegs.has(l)) continue; // a caderneta prevalece sobre a escala // futuros ficam como planeado (done = false)
     const key = `E|${l.date}|${l.flight}|${l.dep}`;
     items.push({ key, kind: 'ESC', sched: schedMins(l), date: l.date, dep: l.dep, arr: l.arr, depT: l.dep_t, arrT: l.arr_t, reg: regFmt(l.reg), model: regModel[regFmt(l.reg)] || '',
-      obs: 'Da escala (horas locais programadas, sem caderneta)', edit: S.edits[key] || {}, holiday: holidayName(l.date), off: offDays.get(l.date) || '', ...crewOf(l) });
+      obs: 'Da escala (horas locais planeadas, sem caderneta)', edit: S.edits[key] || {}, holiday: holidayName(l.date), off: offDays.get(l.date) || '', ...crewOf(l) });
   }
   items.sort((a, b) => (a.date + (a.depT || '')).localeCompare(b.date + (b.depT || '')));
   for (const i of items) {
@@ -214,10 +214,10 @@ const sum = (arr, k) => arr.reduce((s, i) => s + (i[k] || 0), 0);
 export function flightStats(p) {
   const { items } = derived();
   const f = items.filter((i) => i.isFlight && inP(i.date, p));
-  // no planeado só há escala: usa as horas programadas (estimadas) como tempo de voo
+  // no planeado só há escala: usa as horas planeadas (estimadas) como tempo de voo
   const flt = p.planned ? f.map((i) => ({ ...i, total: i.sched || 0 })) : f.filter((i) => i.kind === 'FLT');
   const fstd = items.filter((i) => i.kind === 'FSTD' && inP(i.date, p));
-  // voos só da escala (sem caderneta): usar a duração programada, marcada como estimada
+  // voos só da escala (sem caderneta): usar a duração planeada, marcada como estimada
   const escF = p.planned ? [] : f.filter((i) => i.kind === 'ESC');
   const estOps = sum(escF, 'estOps');
   const estList = p.planned ? [] : f.filter((i) => i.kind === 'ESC' && i.sched > 0).map((i) => ({ ...i, total: i.sched, est: true }));

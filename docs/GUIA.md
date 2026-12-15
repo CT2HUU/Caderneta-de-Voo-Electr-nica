@@ -47,7 +47,7 @@ A app não sincroniza sozinha, porque nada passa por servidores. Para manter os 
 
 ### O que é contado e o que não é
 
-- **Horas de voo** vêm só da caderneta do PortalDOV. Voos que só aparecem na escala (antes ou depois do período da caderneta) aparecem como *"só escala"*, com horas programadas estimadas (≈) e 1 descolagem + 1 aterragem estimadas. Nos voos reforçados (3 ou mais pilotos) não se estima nenhuma.
+- **Horas de voo** vêm só da caderneta do PortalDOV. Voos que só aparecem na escala (em datas sem caderneta importada) aparecem como *"só escala"*, com horas planeadas estimadas (≈) e 1 descolagem + 1 aterragem estimadas. Nos voos reforçados (3 ou mais pilotos) não se estima nenhuma.
 - **Períodos em falta**: cada exportação da caderneta traz os totais anteriores (Pré-Totais ou "Transporte das páginas anteriores"). Se entre duas importações faltar um período, *Mais › Caderneta ANAC* avisa entre que datas e quantas horas faltam. Importa a caderneta desse período para o aviso desaparecer.
 - **Planeado** (tudo depois da data de referência) nunca conta como feito. Vês o planeado no filtro **Planeado**.
 - Folgas, férias, assistências, RIF, exames e formação **nunca vão para a caderneta da ANAC**. Só aparecem nas estatísticas.
