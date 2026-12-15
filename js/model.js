@@ -151,7 +151,16 @@ export function derived() {
   const offDays = new Map();
   for (const a of acts) if (a.category === 'Folga' || a.category === 'Férias') if (!offDays.has(a.date)) offDays.set(a.date, a.category);
   const legs = S.roster.legs;
-  const legFor = (r) => legs.find((l) => !l.self_dhc && l.dep === r.dep && l.arr === r.arr && Math.abs(daysBetween(l.date, r.date)) <= 1);
+  // a mesma perna na escala (horas locais programadas) e na caderneta (UTC real): mesma origem/destino e horas próximas
+  const tmin = (t) => { const m = /^(\d\d):(\d\d)/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : 0; };
+  const gap = (l, r) => Math.abs(daysBetween(r.date, l.date) * 1440 + tmin(l.dep_t) - tmin(r.dep_t));
+  const usedLegs = new Set();
+  const legFor = (r) => {
+    let best = null, bg = 6 * 60; // até 6 h de diferença (fuso + atrasos)
+    for (const l of legs) if (!l.self_dhc && l.dep === r.dep && l.arr === r.arr && Math.abs(daysBetween(l.date, r.date)) <= 1) { const g = gap(l, r); if (g <= bg) { best = l; bg = g; } }
+    if (best) usedLegs.add(best);
+    return best;
+  };
   const crewOf = (l) => (l ? {
     flightNo: l.flight, duty: l.duty, leg: l,
     pilots: l.crew.filter((c) => !c.dhc && ['CPT', 'OPT'].includes(c.role)).map((c) => c.name),
@@ -170,7 +179,7 @@ export function derived() {
   const regModel = Object.fromEntries(items.filter((i) => i.kind === 'FLT').map((i) => [i.reg, i.model]));
   // voos da escala só fora do período coberto pela caderneta e só se já aconteceram (feito, não planeado)
   for (const l of legs) {
-    if (l.self_dhc || !l.date || covered(l.date)) continue; // futuros ficam como planeado (done = false)
+    if (l.self_dhc || !l.date || covered(l.date) || usedLegs.has(l)) continue; // a caderneta prevalece sobre a escala // futuros ficam como planeado (done = false)
     const key = `E|${l.date}|${l.flight}|${l.dep}`;
     items.push({ key, kind: 'ESC', sched: schedMins(l), date: l.date, dep: l.dep, arr: l.arr, depT: l.dep_t, arrT: l.arr_t, reg: regFmt(l.reg), model: regModel[regFmt(l.reg)] || '',
       obs: 'Da escala (horas locais programadas, sem caderneta)', edit: S.edits[key] || {}, holiday: holidayName(l.date), off: offDays.get(l.date) || '', ...crewOf(l) });

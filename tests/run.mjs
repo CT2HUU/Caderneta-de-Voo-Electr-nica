@@ -71,5 +71,12 @@ const m3 = P.mergeLogbook(m2, pl);
 assert.equal(m3.pres.length, 2, 'guarda os pré-totais de cada importação');
 assert.equal(m3.pres[1].from, '2025-02-01');
 
+// o mesmo voo com 1 min de diferença (PDF vs XLS) não duplica e fica o registo mais completo
+const f0 = pl.records[0];
+const m4 = P.mergeLogbook({ pre: null, records: [f0] }, { pre: null, records: [{ ...f0, dep_t: '10:01', dov_obs: 'mais info' }] });
+assert.equal(m4.records.length, 1); assert.equal(m4.records[0].dov_obs, 'mais info');
+const m5 = P.mergeLogbook({ pre: null, records: [f0] }, { pre: null, records: [{ ...f0, dep_t: '15:00' }] });
+assert.equal(m5.records.length, 2, 'mesma rota mais tarde no dia é outro voo');
+
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais
 console.log('ok — todos os testes passaram');
