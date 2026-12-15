@@ -61,7 +61,7 @@ function viewResumo() {
     `<li class="row"><span class="n">${i + 1}</span><span><b>${esc(r)}</b> <small>${esc(o.model || '')} · última ${dmy(o.last)}</small></span><span class="v">${o.n}<small>${hm(o.mins)}</small></span></li>`);
   const models = [...st.models.entries()].sort((a, b) => b[1].n - a[1].n).map(([m, o]) =>
     `<li class="row"><span class="n"></span><span><b>${esc(m)}</b> <small>última ${dmy(o.last)}</small></span><span class="v">${o.n}<small>${hm(o.mins)}</small></span></li>`);
-  const fl = (i) => (i ? `<b>${i.est ? '~' : ''}${hm(i.total)}</b> <span class="muted">${i.dep}–${i.arr} · ${dmy(i.date)}${i.reg ? ' · ' + esc(i.reg) : ''}${i.est ? ' · planeado (escala)' : ''}</span>` : '—');
+  const fl = (i) => (i ? `<b>${i.est ? '~' : ''}${hm(i.total)}</b> <span class="muted">${i.dep}–${i.arr} · ${dmy(i.date)}${i.reg ? ' · ' + esc(i.reg) : ''}${i.est ? ' · estimado pela escala' : ''}</span>` : '—');
   const tr = M.trainingHours(p); const sim = M.simSummary(p);
   const crew = M.crewRanking(p);
   const crewHTML = Object.entries(crew).map(([g, l]) => `<h3>${g}</h3>` + (l.length ? expandable('crew' + g, l.map((c, i) => `<li class="row"><span class="n">${i + 1}</span><span>${esc(c.name)} <small>${c.role} · último ${dmy(c.last)}</small></span><span class="v">${c.n}</span></li>`), 5) : '<p class="muted small">Sem dados da escala (iCal) neste período.</p>')).join('');
@@ -70,13 +70,17 @@ function viewResumo() {
   ${card(`${p.label} <span class="muted small">${p.id === 'all' ? '' : 'desde ' + dmy(M.addDays(p.from, 1))}</span>`, `<div class="kpis">
     ${kpi(st.flights, 'voos' + (st.fromRoster ? ` <small>(${st.fromRoster} só escala)</small>` : ''))}${st.total || !st.estTotal ? kpi(hm(st.total), 'horas de voo' + (st.estTotal ? ` <small>(+~${hm(st.estTotal)} escala)</small>` : '')) : kpi('~' + hm(st.estTotal), 'horas planeadas (escala)')}
     ${kpi(st.ldg, 'aterragens' + (st.ldgN ? ` (${st.ldgN} noite)` : '') + (st.estOps ? ` <small>· ${st.estOps} estimadas</small>` : ''))}${kpi(st.fstdN ? `${st.fstdN} <small>· ${hm(st.fstdMins)}</small>` : '0', 'sessões FSTD')}</div>
-    <div class="kv" style="margin-top:12px"><span>Noite</span><span>${hm(st.night)}</span><span>IFR</span><span>${hm(st.ifr)}</span><span>PIC</span><span>${hm(st.pic)}</span>
-    <span>Co-piloto</span><span>${hm(st.cop)}</span><span>Instrutor</span><span>${hm(st.instr)}</span><span>Descolagens</span><span>${st.to}</span>
+    <div class="kv" style="margin-top:12px"><span>Noite</span><span>${hm(st.night)}</span><span>IFR</span><span>${hm(st.ifr)}</span>${M.isCaptain() || st.pic ? `<span>PIC</span><span>${hm(st.pic)}</span>` : ''}
+    ${M.isCaptain() ? '' : `<span>Co-piloto</span><span>${hm(st.cop)}</span>`}${M.isInstructor() || st.instr ? `<span>Instrutor</span><span>${hm(st.instr)}</span>` : ''}<span>Descolagens</span><span>${st.to}</span>
     <span>Voos em feriado</span><span>${st.holidays.length}</span><span>Em folga · em férias · a pedido</span><span>${st.flags.folga} · ${st.flags.ferias} · ${st.flags.pedido}</span></div>
     ${st.estOps || st.augmented ? `<p class="note">${st.estOps} voo(s) só da escala (em datas sem caderneta importada) contam 1 descolagem + 1 aterragem estimadas${st.augmented ? `; ${st.augmented} reforçado(s) com 3+ pilotos não contam` : ''}. Dia/noite só com a caderneta.</p>` : ''}`)}
   ${card('Recência (90 dias)', `<div class="kv"><span>Descolagens</span><span class="${rc.to >= 3 ? 'ok' : 'bad'}">${rc.to}</span><span>Aterragens</span><span class="${rc.ldg >= 3 ? 'ok' : 'bad'}">${rc.ldg}</span>
     <span>3 aterragens válidas até</span><span>${rc.until ? dmy(rc.until) : '—'}</span></div><p class="note">FCL.060(b): 3 descolagens e 3 aterragens nos últimos 90 dias (não contabiliza simulador).${rc.est ? ` Inclui ${rc.est} estimada(s) de voos só da escala.` : ''}</p>`)}
   ${watchHTML()}
+  ${(() => { const as = M.activitySummary(p); return card('Escala no período', `<div class="kv"><span>Serviços de voo</span><span>${as.duties}</span><span>Dias de férias</span><span>${as.leave}</span><span>Folgas</span><span>${as.off}</span>
+    <span>Assistências (activadas)</span><span>${as.standby} (${as.standbyAct})</span><span>Simulador</span><span>${as.sim}</span><span>Formação${M.isInstructor() ? ' / RIF' : ''}</span><span>${as.training}</span>
+    <span>Exames médicos / medicina no trabalho</span><span>${as.medical}</span>${as.parental ? `<span>Licença parental</span><span>${as.parental}</span>` : ''}${as.absence ? `<span>Faltas</span><span>${as.absence}</span>` : ''}</div>
+    <p class="note">Fonte: escalas importadas (dias com cada actividade).</p>`); })()}
   ${card('Voo mais longo e mais curto', `<div class="kv" style="grid-template-columns:auto 1fr"><span>Mais longo</span><span>${fl(st.longest)}</span><span>Mais curto</span><span>${fl(st.shortest)}</span></div>`)}
   ${card(`Aeroportos <span class="muted small">${st.ops.size}</span>`, ap.length ? expandable('ap', ap, 10) : '<p class="muted">Sem voos neste período.</p>')}
   ${card(`Aviões <span class="muted small">${st.regs.size} matrículas</span>`, (regs.length ? expandable('regs', regs, 8) : '<p class="muted">—</p>') + (models.length ? `<h3>Modelos</h3><ul class="list">${models.join('')}</ul>` : ''))}
@@ -174,7 +178,7 @@ function openFlight(key) {
     ${i.kind === 'FSTD' ? `<div class="det">${d(esc(i.fstdType), 'tipo')}${d(hm(i.fstd), 'duração')}${d(wd(i.date), 'dia')}</div>`
     : `<div class="det">${d(i.depT && i.depT + (i.kind === 'ESC' ? ' LT' : 'Z'), 'partida')}${d(i.arrT && i.arrT + (i.kind === 'ESC' ? ' LT' : 'Z'), 'chegada')}${d(i.total ? hm(i.total) : '—', 'tempo total')}
       ${d(esc(i.reg), 'matrícula')}${d(esc(i.model), 'modelo')}${d(esc(i.flightNo), 'n.º voo')}
-      ${i.kind === 'FLT' ? d(hm(i.night) || '0:00', 'noite') + d(hm(i.ifr), 'IFR') + d(hm(i.pic), 'PIC') + d(`${i.toD + i.toN} / ${i.ldgD + i.ldgN}`, 'desc. / aterr.') + (i.instr ? d(hm(i.instr), 'instrutor') : '') + (i.cop ? d(hm(i.cop), 'co-piloto') : '') : ''}</div>`}
+      ${i.kind === 'FLT' ? d(hm(i.night) || '0:00', 'noite') + d(hm(i.ifr), 'IFR') + (M.isCaptain() || i.pic ? d(hm(i.pic), 'PIC') : '') + d(`${i.toD + i.toN} / ${i.ldgD + i.ldgN}`, 'desc. / aterr.') + (i.instr ? d(hm(i.instr), 'instrutor') : '') + (i.cop ? d(hm(i.cop), 'co-piloto') : '') : ''}</div>`}
     ${i.holiday ? `<p class="note">🎉 Feriado: ${esc(i.holiday)}</p>` : ''}
     ${i.pilots?.length ? `<p class="small"><b>Pilotos:</b> ${esc(i.pilots.join(', '))}${i.chiefs?.length ? `<br><b>Chefe de cabine:</b> ${esc(i.chiefs.join(', '))}` : ''}${i.duty ? `<br><span class="muted">Serviço ${esc(i.duty)}</span>` : ''}</p>` : ''}
     ${i.obs ? `<p class="small muted">${esc(i.obs)}</p>` : ''}
@@ -352,6 +356,8 @@ async function viewMais() {
   ${card('Exportar estatísticas', `<p class="small">Excel com todos os voos (com observações, tags e ✓), escala e estatísticas por período.</p><button class="btn block" data-act="statsxlsx">Exportar Excel</button>`)}
   ${card('Definições', `<h3>Piloto</h3><label class="f">Nome<input data-set="name" value="${esc(st.name)}"></label><label class="f">N.º da licença<input data-set="licence" value="${esc(st.licence)}" placeholder="PT.FCL.…"></label>
     <label class="f">Morada (General Data)<input data-set="address" value="${esc(st.address)}"></label><label class="f">N.º da caderneta digital<input data-set="logbookNo" type="number" min="1" value="${esc(st.logbookNo)}"></label>
+    <h3>Posto</h3><label class="f">Sou…<select data-set="rank">${[['CPT', 'Comandante'], ['OPT', 'Copiloto']].map(([k, l]) => `<option value="${k}" ${(st.rank || 'CPT') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <p class="note">O comandante não vê as horas de copiloto nas estatísticas; o copiloto não vê PIC (a menos que tenha horas PIC). A caderneta ANAC tem sempre todas as colunas.</p>
     <h3>Qualificação de instrução</h3><label class="f">Sou…<select data-set="qual">${[['', `Automático (agora: ${M.qual() === 'none' ? 'sem qualificação' : M.qual()})`], ['none', 'Piloto de linha (sem TRI/TRE)'], ['TRI', 'TRI — instrutor'], ['TRE', 'TRE — examinador']].map(([k, l]) => `<option value="${k}" ${(st.qual || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <p class="note">Sem TRI/TRE: no simulador só há Aluno ou Manning e não aparecem reuniões de instrutores (RIF). TRI junta Instrutor; TRE junta Instrutor e Verificador.</p>
         <h3>Escala</h3><div class="grid2"><label class="f">Férias por ano (dias)<input data-set="leaveTotal" type="number" min="0" value="${esc(st.leaveTotal)}"></label><label class="f">Limite de assistências/ano<input data-set="standbyLimit" type="number" min="0" value="${esc(st.standbyLimit)}"></label></div>
@@ -370,7 +376,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.3.4';
+const VERSION = '1.4.0';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();

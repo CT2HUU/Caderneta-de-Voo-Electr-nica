@@ -23,7 +23,7 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 1. Abre a app no telemóvel. No iPhone usa *Partilhar › Adicionar ao ecrã principal*; no Android, *Instalar app*. Assim abre como uma aplicação normal.
 2. **Mais › Importar ficheiros › Escolher ficheiros** e escolhe a **Caderneta** do PortalDOV, em XLS ou PDF. Podes escolher vários ficheiros de uma vez (por exemplo, um PDF com os anos antigos e um XLS com o ano actual).
 3. Outra vez **Escolher ficheiros**, agora com os ficheiros **iCal** da escala, tanto os meses voados como os que estão por voar. Se as exportações se sobrepuserem não há problema, porque os repetidos são eliminados. Nos dias do período de cada iCal, **a última importação substitui a anterior**: quando importares o realizado de um mês que antes tinhas importado como planeado, a tripulação, as horas, as trocas e os cancelamentos ficam actualizados.
-4. **Mais › Definições**: nome, n.º da licença, n.º da caderneta digital, **qualificação de instrução** (Automático, sem TRI/TRE, TRI ou TRE) e **"Sou qualificado no Funchal"**.
+4. **Mais › Definições**: nome, n.º da licença, n.º da caderneta digital, **posto** (Comandante, por defeito, ou Copiloto), **qualificação de instrução** (Automático, sem TRI/TRE, TRI ou TRE) e **"Sou qualificado no Funchal"**.
 5. **Mais › Caderneta ANAC › Carregar template**: escolhe o `.xltx` da caderneta electrónica (só uma vez por dispositivo; também pode ir dentro da cópia de segurança).
 6. **Mais › Cópia de segurança › Exportar cópia** e guarda o `.json` num sítio teu (iCloud, Google Drive, email para ti próprio).
 
@@ -60,7 +60,9 @@ A app não sincroniza sozinha, porque nada passa por servidores. Para manter os 
 
 ![Resumo](img/01-resumo.png)
 
-Filtros de período: **Planeado**, 30 dias, 90 dias, 6 meses, este ano, 12 meses, 3 anos e sempre. Mostra o n.º de voos, as horas (noite, IFR, PIC, co-piloto, instrutor), as aterragens e descolagens, as sessões FSTD, os voos em feriado e os voos em folga, em férias ou a pedido.
+Filtros de período: **Planeado**, 30 dias, 90 dias, 6 meses, este ano, 12 meses, 3 anos e sempre. Mostra o n.º de voos, as horas (noite, IFR, PIC, co-piloto, instrutor), as aterragens e descolagens, as sessões FSTD, os voos em feriado e os voos em folga, em férias ou a pedido. O comandante não vê as horas de copiloto (e o copiloto não vê PIC).
+
+O cartão **Escala no período** conta, para o período escolhido, os serviços de voo, dias de férias, folgas, assistências (e quantas foram activadas), simulador, formação/RIF, exames médicos e medicina no trabalho.
 
 ![Recência e Funchal](img/02-fnc-recencia.png)
 
@@ -133,7 +135,7 @@ As rotas voadas desenhadas em arco, com a espessura proporcional ao n.º de voos
 
 ![Definições](img/16-definicoes.png)
 
-**Definições**: dados do piloto, qualificação de instrução, férias por ano, limite de assistências, Funchal, tags, códigos da escala (o significado de cada código, editável), regras da função no simulador e tipos de avião.
+**Definições**: dados do piloto, posto (Comandante/Copiloto), qualificação de instrução, férias por ano, limite de assistências, Funchal, tags, códigos da escala (o significado de cada código, editável), regras da função no simulador e tipos de avião.
 
 ### Tema e PC
 

@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   codeMap: { ISTOP: 'Outro' },
   yyIsRequest: false, // serviços YY… contam como "a pedido das escalas"?
   picSelf: true, anacRemarks: true, homeBases: 'LIS, OPO',
+  rank: 'CPT', // posto: 'CPT' comandante | 'OPT' copiloto
   qual: '', // '' = automático; 'none' | 'TRI' | 'TRE'
   watchEnabled: true, watchAirports: 'FNC', watchMonths: 6, // aeroportos com qualificação/recência própria (ex.: Funchal)
   _t: 0,
@@ -441,12 +442,18 @@ export function simSummary(p) {
 }
 
 // ---------- planeado e feriados ----------
-export function plannedSummary() {
-  const { acts } = derived(); const fut = acts.filter((a) => !a.done);
-  const c = (cat) => fut.filter((a) => a.category === cat).length;
-  return { duties: c('Serviço de voo'), leave: c('Férias'), off: c('Folga'), standby: c('Assistência'), sim: c('Simulador'), training: c('Formação') + c('Reunião de instrutores'), medical: c('Exame médico') + c('Medicina no trabalho'), parental: c('Licença parental'),
-    until: fut.length ? fut[fut.length - 1].date : '' };
+/** Contagem das actividades da escala num período (feito) ou do planeado (sem período). */
+export function activitySummary(p) {
+  const { acts } = derived(); const sel = p && !p.planned ? acts.filter((a) => a.done && inP(a.date, p)) : acts.filter((a) => !a.done);
+  const c = (cat) => sel.filter((a) => a.category === cat).length;
+  const sb = sel.filter((a) => a.category === 'Assistência');
+  const duty = new Set(acts.filter((a) => a.category === 'Serviço de voo' || a.category === 'Simulador').map((a) => a.date));
+  return { duties: c('Serviço de voo'), leave: c('Férias'), off: c('Folga'), standby: sb.length, standbyAct: sb.filter((a) => duty.has(a.date)).length,
+    sim: c('Simulador'), training: c('Formação') + c('Reunião de instrutores'), medical: c('Exame médico') + c('Medicina no trabalho'),
+    parental: c('Licença parental'), absence: c('Falta'), until: sel.length ? sel[sel.length - 1].date : '' };
 }
+export const plannedSummary = () => activitySummary(null);
+export const isCaptain = () => (S.settings.rank || 'CPT') === 'CPT';
 export function planned() {
   const { acts } = derived();
   return acts.filter((a) => !a.done && a.category !== 'Folga').map((a) => {
