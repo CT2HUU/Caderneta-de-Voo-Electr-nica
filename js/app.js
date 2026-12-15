@@ -3,6 +3,7 @@ import * as M from './model.js';
 import { S, hm, dmy, dm } from './model.js';
 import * as IO from './io.js';
 import * as A from './anac.js';
+import * as FTL from './ftl.js';
 import * as db from './db.js';
 import { loadGeo, drawMap, airport, tzOf } from './map.js';
 import { demoState } from './demo.js';
@@ -99,13 +100,27 @@ function dutyCard(p) {
   return card(`Horas de serviço (duty)${p.planned ? ' planeadas' : ''}`, `<div class="kpis">${kpi(hm(d.mins), 'duty total')}${kpi(d.n, 'serviços')}${kpi(hm(d.avg), 'média por serviço')}${kpi(d.max ? hm(d.max.mins) : '—', 'maior duty' + (d.max ? ` <small>${dmy(d.max.date)}</small>` : ''))}</div>
     <p class="note">Do C/I ao C/O, pela escala iCal (voo, simulador, formação, RIF, posicionamentos).${d.est ? ` ${d.est} serviço(s) de vários dias com estadia têm os dias estimados (C/I 1 h antes da 1.ª partida, C/O 30 min depois da última chegada).` : ''} <a href="#escala" data-act="esc" data-id="duty">Por dia e por mês ›</a></p>`);
 }
+const pctRow = (x) => { const pc = Math.round(100 * x.mins / x.limit); return `<tr><td>${x.label}</td><td>${x.est ? '~' : ''}${hm(Math.round(x.mins))}</td><td>${hm(x.limit)}</td><td class="${pc >= 100 ? 'bad' : pc >= 90 ? 'warn' : ''}">${pc}%</td></tr>`; };
+const limTable = (rows) => `<table class="t"><tr><th></th><th>Feito</th><th>Limite</th><th>%</th></tr>${rows.map(pctRow).join('')}</table>`;
+const disclaimer = () => `<p class="note disclaimer">⚠︎ ${FTL.DISCLAIMER}</p>`;
 function ftlCard() {
-  const L = M.ftlNow();
-  if (!M.duties().length && !L[3].mins) return '';
-  return card(`Limites de tempo <span class="muted small">a ${dmy(M.ref())}</span>`, `<table class="t"><tr><th></th><th>Feito</th><th>Limite</th><th>%</th></tr>${L.map((x) => { const pc = Math.round(100 * x.mins / x.limit); return `<tr><td>${x.label}</td><td>${x.est ? '~' : ''}${hm(x.mins)}</td><td>${hm(x.limit)}</td><td class="${pc >= 90 ? 'bad' : ''}">${pc}%</td></tr>`; }).join('')}</table>
-    <p class="note">Limites EASA ORO.FTL.210 (o Acordo de Empresa pode ser mais restritivo). Duty pela escala iCal; block pela caderneta${L.some((x) => x.est) ? ' (~ inclui voos só da escala, com a duração planeada)' : ''}.</p>`);
+  if (!M.duties().length && !M.derived().items.some((i) => i.isFlight)) return '';
+  const L = FTL.limits(); const y = M.ref().slice(0, 4);
+  const iss = FTL.issues(y); const rc = FTL.recovery(); const fo = FTL.folgas(y);
+  const al = [];
+  if (iss.fdp.length) al.push(`${plural(iss.fdp.length, 'serviço', 'serviços')} com FDP acima do máximo`);
+  if (iss.rest.length) al.push(`${plural(iss.rest.length, 'repouso', 'repousos')} abaixo do mínimo`);
+  if (rc.issues.length) al.push(`${plural(rc.issues.length, 'falha', 'falhas')} na recuperação semanal`);
+  const fm = fo.months.filter((m) => !m.partial && (!m.okAE || !m.okOMA)).length; if (fm) al.push(`${plural(fm, 'mês', 'meses')} com folgas abaixo do mínimo`);
+  return pendingCard() + card(`Limites de tempo <span class="muted small">a ${dmy(M.ref())}</span>`, `<h3>FTL (OM-A cap. 7)</h3>${limTable(L.oma)}<h3>Acordo de Empresa</h3>${limTable(L.ae)}
+    ${al.length ? `<p class="small" style="margin-top:10px"><b>${y}:</b> ${al.join(' · ')}.</p>` : ''}
+    <p class="note">Duty pela escala iCal, com as assistências a ${Math.round(L.sbPct.oma * 100)}% (OM-A) e ${Math.round(L.sbPct.ae * 100)}% (AE); block pela caderneta${[...L.oma, ...L.ae].some((x) => x.est) ? ' (~ inclui serviços estimados ou voos só da escala)' : ''}. O AE conta o simulador como voo (excepto como aluno em cursos de qualificação) e os exames médicos como trabalho. <a href="#escala" data-act="esc" data-id="ftl">Detalhe, FDP e repousos ›</a></p>${disclaimer()}`);
 }
-
+function pendingCard() {
+  const d = FTL.pendingActual(); if (!d) return '';
+  return `<section class="card ask"><h2>Fim do serviço de ${dmy(d.date)}?</h2><p class="small">${esc(d.code)} · pela escala ${d.start.slice(11)}–${d.end.slice(11)} (hora de Lisboa). Actualize as horas reais de apresentação e de fim para os limites ficarem certos.</p>
+    <div class="btns"><button class="btn primary" data-act="dutyedit" data-id="${esc(d.key)}">Actualizar horas</button><button class="btn" data-act="dutyok" data-id="${esc(d.key)}">Foram as da escala</button></div></section>`;
+}
 function viewPlaneado(p, st) {
   const ps = M.plannedSummary(); const tr = M.trainingHours(p); const sim = M.simSummary(p);
   const maxOps = Math.max(1, ...[...st.ops.values()].map((o) => o.n));
@@ -292,12 +307,12 @@ async function viewMapa() {
 }
 
 // ------------------------------------------------------------------ ESCALA
-const ESC_TABS = [['ferias', 'Férias'], ['assist', 'Assistências'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['duty', 'Duty'], ['plan', 'Planeado'], ['fer', 'Feriados']];
+const ESC_TABS = [['ferias', 'Férias'], ['folgas', 'Folgas'], ['assist', 'Assistências'], ['duty', 'Duty'], ['ftl', 'Limites'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['plan', 'Planeado'], ['fer', 'Feriados']];
 function viewEscala() {
   if (!M.hasData()) return emptyState();
   const tabs = `<div class="seg" style="padding-top:8px">${ESC_TABS.map(([k, l]) => `<button class="chip ${UI.esc === k ? 'on' : ''}" data-act="esc" data-id="${k}">${l}</button>`).join('')}</div>`;
   const noRoster = !S.roster.acts.length ? '<div class="banner"><span>Ainda não importou nenhuma escala (iCal ou XLS do PortalDOV).</span><button class="btn" data-act="import">Importar</button></div>' : '';
-  const f = { ferias: escFerias, assist: escAssist, sim: escSim, med: escMed, form: escForm, duty: escDuty, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
+  const f = { ferias: escFerias, folgas: escFolgas, ftl: escFtl, assist: escAssist, sim: escSim, med: escMed, form: escForm, duty: escDuty, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
   return banner() + tabs + noRoster + f();
 }
 function yearSel(cur) {
@@ -309,25 +324,78 @@ function escFerias() {
   return card(`Férias ${L.year}`, `<div class="kpis">${kpi(L.total, 'direito (dias)')}${kpi(L.done, 'gozados')}${kpi(L.planned, 'planeados')}${kpi(`<em class="${L.remaining < 0 ? 'bad' : ''}">${L.remaining}</em>`, 'por marcar')}</div>
     ${L.byCode.length ? `<table class="t" style="margin-top:10px"><tr><th>Código</th><th>Gozados</th><th>Planeados</th></tr>${L.byCode.map((c) => `<tr><td>${esc(c.code)}</td><td>${c.done}</td><td>${c.planned}</td></tr>`).join('')}</table>` : ''}
     <p class="note">Último dia de férias: ${L.last ? dmy(L.last) : '—'}. Direito anual editável em Mais › Definições (por defeito 42 dias).</p>`, yearSel(L.year))
+    + (() => { const T = FTL.leaveAE(L.year); return card(`Férias pelo Acordo de Empresa ${L.year}`, `<table class="t"><tr><th>Tipo</th><th>Gozados</th><th>Planeados</th><th>Direito</th></tr>${T.types.map((t) => `<tr><td>${esc(t.type)}</td><td>${t.done}</td><td>${t.planned}</td><td class="small">${T.ent[t.type] || ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">—</td></tr>'}</table>
+      ${T.pref ? `<p class="small">Preferenciais no triénio ${T.triennium}: ${T.pref} de 21 dias.</p>` : ''}
+      <h3>Regras dos períodos</h3>${T.rules.map((r) => `<div class="status ${r.ok ? '' : 'no'}"><i></i><span>${esc(r.msg)}</span></div>`).join('')}
+      <h3>Períodos e pontuação</h3><ul class="list">${T.periods.map((p) => `<li class="row"><span></span><span><b>${dmy(p.from)}${p.to !== p.from ? ' – ' + dmy(p.to) : ''}</b> <small>${esc(p.types.join(', '))}${p.planned ? ' · planeado' : ''}${p.variable ? ' · variáveis não pontuam' : ''}</small><br><small>${p.quinz.map((q) => `${q.days} d na ${q.label} (${q.pts > 0 ? '+' : ''}${q.pts})`).join(' · ')}</small></span><span class="v">${plural(p.days, 'dia', 'dias')}</span></li>`).join('') || '<li class="muted small">—</li>'}</ul>
+      <p class="note">AE cl. 45.ª–47.ª: 42 dias no ano civil, em até 4 períodos (o maior com pelo menos 14 dias, o menor com pelo menos 7). Pontos por quinzena: +4 julho, agosto, 1.ª de setembro e 2.ª de dezembro; +2 maio, junho, 2.ª de abril e 2.ª de setembro; −2 novembro, março, 1.ª de abril e 2.ª de fevereiro; −4 janeiro, outubro, 1.ª de fevereiro e 1.ª de dezembro. O tipo de cada código (ex.: SLIC = escolares, RLIC = remanescentes) muda-se em Definições.</p>`); })()
     + card('Histórico', L.blocks.length ? expandable('lv', L.blocks.map((b) => `<li class="row"><span></span><span><b>${dmy(b.from)}${b.to !== b.from ? ' – ' + dmy(b.to) : ''}</b> <small>${esc(b.code)}${b.planned ? ' · planeado' : ''}</small></span><span class="v">${plural(b.days, 'dia', 'dias')}</span></li>`), 12) : '<p class="muted">Sem férias nas escalas importadas.</p>')
     + (() => { const ab = M.absences(UI.year); return ab.some((x) => x.all || x.planned) ? card(`Licença parental e faltas ${L.year}`, `<table class="t"><tr><th></th><th>Este ano</th><th>Planeado</th><th>Sempre</th><th>Último</th></tr>${ab.map((x) => `<tr><td>${x.cat}</td><td>${x.year}</td><td>${x.planned}</td><td>${x.all}</td><td>${x.last ? dm(x.last) : '—'}</td></tr>`).join('')}</table><p class="note">Licença parental = SLEV; falta = FALF (dias na escala).</p>`) : ''; })()
         + (L.years.length ? card('Por ano', `<table class="t"><tr><th>Ano</th><th>Gozados</th><th>Planeados</th></tr>${L.years.map((y) => `<tr><td>${y.year}</td><td>${y.done}</td><td>${y.planned}</td></tr>`).join('')}</table>`) : '');
+}
+function dutyRow(x) {
+  const t = (iso) => iso.slice(11, 16);
+  const fi = x.fdpInfo; const st = fi?.status;
+  const fdp = fi ? `<br><small class="${['over', 'ext', 'ae'].includes(st) ? 'bad' : 'muted'}">FDP ${hm(x.fdp)}${fi.limit != null && st !== 'aug' ? ` / máx. ${hm(fi.limit)}` : ''} · ${plural(x.sectors, 'sector', 'sectores')}${st !== 'ok' ? ' · ' + FTL.STATUS_TEXT[st] : ''}</small>` : '';
+  const rest = x.rest ? `<br><small class="${x.rest.short ? 'bad' : 'muted'}">Repouso antes ${hm(x.rest.gap)} (mín. ${hm(x.rest.req)})</small>` : '';
+  const fl = [x.early && 'early start', x.late && 'late finish', x.night && 'nocturno', x.lnd && 'LND'].filter(Boolean);
+  const other = x.flags.filter((f) => !['fdp', 'rest'].includes(f)).map((f) => FTL.FLAG_TEXT[f]);
+  return `<li class="row tap" data-act="dutyedit" data-id="${esc(x.key)}"><span class="n">${wd(x.date)}</span><span><b>${dm(x.date)}</b> ${esc(x.code)} <small>${esc(x.category)} · ${t(x.start)}–${x.end.slice(0, 10) !== x.date ? dm(x.end.slice(0, 10)) + ' ' : ''}${t(x.end)}${x.actual ? ' · <b class="ok">horas reais</b>' : x.est ? ' · estimado' : x.done ? ' · escala' : ' · planeado'}${fl.length ? ' · ' + fl.join(', ') : ''}</small>${fdp}${rest}${other.length ? `<br><small class="bad">${other.join(' · ')}</small>` : ''}</span><span class="v">${x.est ? '~' : ''}${hm(x.mins)}</span></li>`;
 }
 function escDuty() {
   const ms = M.dutyMonths();
   if (!ms.length) return card('Duty', '<p class="muted">Importe a escala em iCal para calcular as horas de serviço.</p>');
   const mon = (ym) => new Date(ym + '-15T12:00:00Z').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-  const t = (iso) => iso.slice(11, 16);
+  const A2 = new Map(FTL.analyze().list.map((x) => [x.key, x]));
   const R = M.ref().slice(0, 7);
-  return card('Duty por mês', `<table class="t"><tr><th>Mês</th><th>Serviços</th><th>Duty</th><th>Maior</th></tr>${ms.map((m) => `<tr><td>${mon(m.ym)}${m.planned === m.n ? ' <small class="muted">planeado</small>' : m.planned ? ' <small class="muted">em parte planeado</small>' : ''}</td><td>${m.n}</td><td>${m.est ? '~' : ''}${hm(m.mins)}</td><td>${hm(m.max)}</td></tr>`).join('')}</table>
-    <p class="note">Horas de Lisboa, do C/I ao C/O. ~ = inclui dias de estadia estimados.</p>`)
+  return pendingCard() + card('Duty por mês', `<table class="t"><tr><th>Mês</th><th>Serviços</th><th>Duty</th><th>Maior</th></tr>${ms.map((m) => `<tr><td>${mon(m.ym)}${m.planned === m.n ? ' <small class="muted">planeado</small>' : m.planned ? ' <small class="muted">em parte planeado</small>' : ''}</td><td>${m.n}</td><td>${m.est ? '~' : ''}${hm(m.mins)}</td><td>${hm(m.max)}</td></tr>`).join('')}</table>
+    <p class="note">Horas de Lisboa, do C/I ao C/O. ~ = inclui dias de estadia estimados. Serviços a menos de 3 h um do outro (6 h se um deles for um posicionamento) contam como um só. Toque num serviço para pôr as horas reais.</p>`)
     + ms.map((m) => `<details class="card" ${m.ym === R ? 'open' : ''}><summary><b>${mon(m.ym)}</b> <span class="muted small">${m.n} serviços · ${m.est ? '~' : ''}${hm(m.mins)}</span></summary>
-      <ul class="list">${m.list.map((x) => `<li class="row"><span class="n">${wd(x.date)}</span><span><b>${dm(x.date)}</b> ${esc(x.code)} <small>${esc(x.category)} · ${t(x.start)}–${x.end.slice(0, 10) !== x.date ? dm(x.end.slice(0, 10)) + ' ' : ''}${t(x.end)}${x.est ? ' · estimado' : ''}${x.done ? '' : ' · planeado'}</small></span><span class="v">${x.est ? '~' : ''}${hm(x.mins)}</span></li>`).join('')}</ul></details>`).join('');
+      <ul class="list">${m.list.map((x) => dutyRow(A2.get(x.key) || { ...x, flags: [] })).join('')}</ul></details>`).join('') + `<div class="pad">${disclaimer()}</div>`;
+}
+function escFtl() {
+  const y = UI.year || M.ref().slice(0, 4);
+  const L = FTL.limits(); const iss = FTL.issues(y); const rc = FTL.recovery(); const ds = FTL.disruptive(y);
+  const h = (ms) => (ms ? M.lisLocal(ms).replace('T', ' ').replace(/^(\d{4})-(\d\d)-(\d\d)/, '$3/$2') : '—');
+  const lst = (arr, id, n = 8) => (arr.length ? expandable(id, arr.map(dutyRow), n) : '<p class="muted small">Nenhum.</p>');
+  const recIss = rc.issues.filter((i) => M.lisLocal(i.from).startsWith(y));
+  const mon = rc.months.filter((m) => m.ym.startsWith(y));
+  return pendingCard() + card(`Limites acumulados <span class="muted small">a ${dmy(M.ref())}</span>`, `<h3>FTL (OM-A cap. 7)</h3>${limTable(L.oma)}<h3>Acordo de Empresa (RUPT cl. 30.ª e 31.ª)</h3>${limTable(L.ae)}
+      <p class="note">OM-A: duty 55 h/7 dias (tripulação técnica), 110 h/14 dias, 190 h/28 dias; block 95 h/28 dias, 900 h/52 semanas, 1000 h/12 meses. AE: voo + simulador 90 h/28 dias, 270 h/trimestre civil, 850 h/52 semanas; trabalho 48 h/7 dias, 180 h/28 dias, 480 h/trimestre, 1800 h/52 semanas. Assistências: ${S.settings.standbyWhere === 'tap' ? 'nas instalações/aeroporto (OM-A 100%, AE 50%)' : 'em casa (25%)'} — mude em Definições.</p>`, yearSel(y))
+    + card('Recuperação semanal (OM-A)', `<div class="kv"><span>Última (36 h, 2 noites)</span><span>${rc.last ? `${h(rc.last.s)} → ${h(rc.last.e)} <small>(${Math.round(rc.last.h)} h)</small>` : '—'}</span>
+      <span>Próxima até</span><span class="${rc.deadline && rc.deadline < Date.now() && rc.sinceFree < 36 ? 'bad' : ''}">${rc.deadline ? h(rc.deadline) : '—'}</span><span>Falhas em ${y}</span><span class="${recIss.length ? 'bad' : 'ok'}">${recIss.length}</span>
+      <span>Meses com 2 períodos de 2 dias locais</span><span>${mon.length ? `${mon.filter((m) => m.n >= 2).length} de ${mon.length}` : '—'}</span></div>
+      ${recIss.length ? `<ul class="list">${recIss.map((i) => `<li class="row"><span></span><span>${i.kind === 'gap' ? `<b>${Math.round(i.h)} h</b> sem recuperação <small>${h(i.from)} → ${h(i.to)} (máx. 168 h)</small>` : `<b>${Math.round(i.h)} h</b> de recuperação <small>${h(i.from)} → ${h(i.to)}; eram precisas 60 h (${i.dis} serviços disruptivos antes)</small>`}</span><span></span></li>`).join('')}</ul>` : ''}
+      ${mon.some((m) => m.n < 2) ? `<p class="small">Meses com menos de 2: ${mon.filter((m) => m.n < 2).map((m) => m.ym.slice(5) + '/' + m.ym.slice(2, 4)).join(', ')}</p>` : ''}
+      <p class="note">Mínimo de 36 h com 2 noites locais (8 h entre as 22h e as 8h), no máximo 168 h entre recuperações; 60 h depois de 4 ou mais serviços nocturnos, early start ou late finish. Duas vezes por mês com 2 dias locais. Folgas, férias e dias sem nada contam como livres; assistências não.</p>`)
+    + card(`Serviços disruptivos e nocturnos ${y}`, `<div class="kpis">${kpi(ds.early.length, 'early start <small>(05:00–05:59)</small>')}${kpi(ds.late.length, 'late finish <small>(23:00–01:59)</small>')}${kpi(ds.night.length, 'nocturnos <small>(23:00–06:29)</small>')}${kpi(ds.lnd.length, 'LND <small>(&gt;10 h, 02–05h)</small>')}</div>
+      <h3>Acima dos limites do AE (cl. 22.ª)</h3>${lst(ds.nightIssues, 'ftlN', 5)}<p class="note">Hora de Lisboa. AE: no máximo 2 períodos nocturnos seguidos (só um no período crítico 02:00–05:59) e 3 em 7 dias.</p>`)
+    + card(`FDP acima do máximo ${y} <span class="muted small">${iss.fdp.length}</span>`, `${lst(iss.fdp, 'ftlF')}<p class="note">FDP = apresentação até aos calços do último sector a operar. Máximo = o mais restritivo entre o OM-A (tabela 7.1C; 7.1D se a aclimatização for desconhecida) e o AE (cl. 35.ª no médio-curso, cl. 43.ª no longo-curso). Extensões de 1 h (7.1E) este ano: ${iss.ext.length}${iss.ext3.length ? ` · <b class="bad">${iss.ext3.length} acima de 2 em 7 dias</b>` : ''}.</p>`)
+    + card(`Repouso abaixo do mínimo ${y} <span class="muted small">${iss.rest.length}</span>`, `${lst(iss.rest, 'ftlR')}<p class="note">OM-A: na base o maior entre 12 h e o serviço anterior; fora 10 h (14 h com 4 h ou mais de fuso). AE cl. 34.ª: 12 h na base antes de voo, 9 h antes de solo, 11 h fora; +2 h se o serviço anterior tocou 02:00–05:59; longo-curso com os factores da cl. 41.ª. Conta sempre o maior.</p>`)
+    + `<div class="pad">${disclaimer()}<p class="note">As horas são as da escala (planeadas) enquanto não actualizar as horas reais no fim de cada serviço (Escala › Duty, ou o aviso no Resumo).</p></div>`;
+}
+function escFolgas() {
+  const y = UI.year || M.ref().slice(0, 4); const F = FTL.folgas(y); const W = FTL.workOnOff(y);
+  const mon = (ym) => new Date(ym + '-15T12:00:00Z').toLocaleDateString('pt-PT', { month: 'short' });
+  const ws = F.weeksSince;
+  return card(`Folgas ${y}`, `<div class="kpis">${kpi(`${F.year_n}<small>/${F.minYearAE}</small>`, 'folgas / mín. AE')}${kpi(`<em class="${F.w12 < 24 ? 'bad' : ''}">${F.w12}</em><small>/24</small>`, 'dias livres em 12 semanas')}${kpi(F.overGaps.length, `intervalos &gt; ${F.maxGap} dias`)}${kpi(ws == null ? '—' : `<em class="${ws > 6 ? 'bad' : ''}">${ws.toFixed(1)}</em>`, 'semanas sem sáb.+dom.')}</div>
+      <table class="t" style="margin-top:10px"><tr><th>Mês</th><th>Folgas</th><th>Mín. AE</th><th>Férias</th><th>OM-A ≥7</th></tr>${F.months.map((m) => `<tr><td>${mon(m.ym)}${m.partial ? ' <small class="muted">até hoje</small>' : ''}</td><td class="${!m.partial && !m.okAE ? 'bad' : ''}">${m.n}</td><td>${m.minAE}</td><td>${m.lv || ''}</td><td class="${!m.partial && !m.okOMA ? 'bad' : ''}">${m.free}</td></tr>`).join('')}</table>
+      ${F.months.some((m) => !m.partial && m.need72) ? `<p class="small bad">Meses com 10 folgas ou menos sem 2 períodos de 72 h nem um de 96 h: ${F.months.filter((m) => !m.partial && m.need72).map((m) => mon(m.ym)).join(', ')}.</p>` : ''}
+      <p class="note">AE cl. 21.ª: 111 folgas por ano e 10 por mês (menos 2 por cada 7 dias de férias ou ausência), no máximo ${F.maxGap} dias entre períodos de folga${S.settings.folgaAlt ? ' (regime alternativo)' : ''}, sábado e domingo seguidos de 6 em 6 semanas (férias e faltas suspendem a contagem). OM-A: 7 dias livres por mês (aqui folgas + férias), 24 em 12 semanas, 96 por ano.</p>`, yearSel(y))
+    + card('Fins-de-semana e intervalos', `<div class="kv"><span>Último sábado + domingo</span><span>${F.lastWeekend ? dmy(M.addDays(F.lastWeekend, -1)) + ' – ' + dmy(F.lastWeekend) : '—'}</span><span>Fins-de-semana em ${y}</span><span>${F.weekends.length}</span>
+      ${F.birthday ? `<span>Aniversário (${dm(F.birthday.date)})</span><span class="${F.birthday.folga ? 'ok' : ''}">${F.birthday.folga ? 'de folga' : esc(F.birthday.what || '—')}</span>` : ''}</div>
+      ${F.overGaps.length ? `<h3>Mais de ${F.maxGap} dias entre folgas</h3><ul class="list">${F.overGaps.filter((g) => g.from.startsWith(y) || g.to.startsWith(y)).map((g) => `<li class="row"><span></span><span>${dmy(g.from)} – ${dmy(g.to)}${g.empty ? ` <small>${plural(g.empty, 'dia', 'dias')} sem nada na escala</small>` : ''}</span><span class="v bad">${g.days}</span></li>`).join('')}</ul><p class="note">Excepções do AE: rotações de 5 ou mais dias sem passar pela base, nomeações a partir de assistência e irregularidades.</p>` : ''}
+      ${F.birthday ? '' : '<p class="note">Ponha o dia de aniversário em Definições para ver a folga de aniversário (cl. 21.ª n.º 11).</p>'}`)
+    + card(`Trabalho em folga ou férias ${y}`, `<div class="kpis">${kpi(`${W.folgaDays}<small>/8</small>`, 'dias de folga pagos')}${kpi(`<em class="${W.feriasDays > 4 ? 'bad' : ''}">${W.feriasDays}</em><small>/4</small>`, 'dias de férias cedidos')}${kpi(W.invites.length, 'convites aceites')}</div>
+      <table class="t" style="margin-top:10px"><tr><th>Trimestre</th>${W.quarters.map((q) => `<th>${q.q}.º</th>`).join('')}</tr><tr><td>Convites (máx. 2)</td>${W.quarters.map((q) => `<td class="${q.n > 2 ? 'bad' : ''}">${q.n}</td>`).join('')}</tr></table>
+      ${W.list.length ? `<ul class="list">${W.list.map((d) => `<li class="row"><span class="n">${wd(d.date)}</span><span>${dmy(d.date)} <small>${[d.folga && 'folga', d.ferias && 'férias', d.pedido && 'a pedido'].filter(Boolean).join(' · ')}</small></span><span></span></li>`).join('')}</ul>` : ''}
+      <p class="note">RRRGS cl. 13.ª-B: no máximo 2 convites aceites por trimestre, 8 dias de folga pagos por ano e 4 dias de férias cedidos por ano. Conta pelos ✓ “Em folga”, “Em férias” e “A pedido” de cada voo (todos os dias do serviço).</p>`);
 }
 function escAssist() {
   const s = M.standbys(UI.year);
   return card(`Assistências ${s.year}`, `<div class="kpis">${kpi(`${s.done}<small>/${s.limit}</small>`, 'feitas / limite')}${kpi(s.remaining, 'restantes')}${kpi(s.activated, 'activadas')}${kpi(s.pct == null ? '—' : Math.round(s.pct * 100) + '%', 'activadas (%)')}</div>
-    <p class="note">Activada = houve um serviço no mesmo dia. Desde sempre: ${s.allAct} de ${s.allDone} activadas.${s.planned ? ` ${s.planned} planeada(s) ainda este ano.` : ''} Limite editável em Definições.</p>`, yearSel(s.year))
+    ${(() => { const sm = FTL.standbyMonths(s.year); return sm.months.length ? `<table class="t" style="margin-top:10px"><tr><th>Mês</th>${sm.months.map((m) => `<th>${m.ym.slice(5)}</th>`).join('')}</tr><tr><td>Assistências (máx. ${sm.limit})</td>${sm.months.map((m) => `<td class="${m.over ? 'bad' : ''}">${m.n}</td>`).join('')}</tr></table>` : ''; })()}
+    <p class="note">Activada = houve um serviço no mesmo dia. Desde sempre: ${s.allAct} de ${s.allDone} activadas.${s.planned ? ` ${s.planned} planeada(s) ainda este ano.` : ''} AE cl. 19.ª: no máximo 24 por ano civil (assistências + reservas) e 6 por mês (até 2 reservas e 2 no aeroporto). Contam para os limites a ${S.settings.standbyWhere === 'tap' ? '50% (AE) e 100% (OM-A), nas instalações' : '25%, em casa'}. Limites editáveis em Definições.</p>`, yearSel(s.year))
     + card('Lista', s.list.length ? expandable('sb', s.list.map((a) => `<li class="row"><span></span><span><b>${dmy(a.date)}</b> <small>${esc(a.code)} · ${a.start.slice(11)}–${a.end.slice(11)}${a.done ? '' : ' · planeada'}</small></span><span class="v ${a.activated ? 'ok' : 'muted'}">${a.done ? (a.activated ? 'activada' : 'não') : ''}<small>${esc(a.activated || '')}</small></span></li>`), 15) : '<p class="muted">Sem assistências.</p>');
 }
 function escSim() {
@@ -366,9 +434,26 @@ function escPlan() {
 function escFer() {
   const L = M.holidayList(); const y = M.ref().slice(0, 4);
   const n = L.filter((h) => h.done && h.flights.length).length;
-  return card('Feriados nacionais', `<p class="small">Voei em <b>${plural(n, 'feriado', 'feriados')}</b> (desde que há dados) — ${L.filter((h) => h.done && h.flights.length && h.date.startsWith(y)).length} este ano.</p>
+  return card('Feriados', `<p class="small">Voei em <b>${plural(n, 'feriado', 'feriados')}</b> (desde que há dados) — ${L.filter((h) => h.done && h.flights.length && h.date.startsWith(y)).length} este ano.</p>
     <ul class="list">${L.map((h) => `<li class="row"><span class="n">${wd(h.date)}</span><span><b>${dmy(h.date)}</b> ${esc(h.name)}<small>${h.flights.map((f) => `${f.dep}–${f.arr}`).join(' · ') || esc(h.what.join(', '))}${h.done ? '' : ' · planeado'}</small></span><span class="v">${h.flights.length ? '✈︎ ' + h.flights.length : ''}</span></li>`).join('') || '<li class="muted">—</li>'}</ul>
-    <p class="note">Inclui Sexta-feira Santa, Páscoa e Corpo de Deus; sem Carnaval nem feriados municipais.</p>`);
+    <p class="note">Feriados nacionais, a Terça-feira de Carnaval e o feriado municipal da base (${M.homeBase() === 'OPO' ? 'Porto: o do concelho do aeroporto, Maia, na segunda-feira a seguir ao 2.º domingo de julho' : M.homeBase() === 'LIS' ? 'Lisboa: Santo António, 13 de junho' : 'escolha a base em Definições'}), que o Acordo de Empresa também considera. Só informativo: desde maio de 2024 os feriados já não majoram os plafonds.</p>`);
+}
+
+function dutyForm(key) {
+  const x = FTL.analyze().list.find((d) => d.key === key); if (!x) return;
+  const fi = x.fdpInfo;
+  dlg.dataset.key = key;
+  dlg.innerHTML = `<div class="dh"><h2>Serviço ${dmy(x.date)}</h2><button class="x" data-act="close">×</button></div><div class="db">
+    <p class="small"><b>${esc(x.code)}</b> · ${esc(x.category)}${x.legs.length ? '<br>' + x.legs.map((l) => `${l.dep}–${l.arr}${l.self_dhc ? ' (DH)' : ''}`).join(' · ') : ''}</p>
+    <p class="small muted">Pela escala: ${x.plannedStart.replace('T', ' ').slice(5)} – ${x.plannedEnd.replace('T', ' ').slice(5)} (hora de Lisboa)</p>
+    <label class="f">Apresentação (C/I) real<input type="datetime-local" id="dci" value="${x.start}"></label><label class="f">Fim (C/O) real<input type="datetime-local" id="dco" value="${x.end}"></label>
+    <p class="note">Hora de Lisboa. O fim é a saída de serviço (calços do último voo + 30 min, ou no fim do posicionamento).</p>
+    ${fi ? `<div class="kv"><span>FDP</span><span>${hm(x.fdp)}</span><span>Máximo</span><span>${fi.limit != null ? hm(fi.limit) : '—'} <small>OM-A ${fi.oma != null ? hm(fi.oma) : '—'}${fi.ae != null ? ' · AE ' + hm(fi.ae) : ''}${fi.ext != null ? ' · c/ extensão ' + hm(fi.ext) : ''}</small></span>
+      <span>Aclimatização</span><span>${{ A: 'aclimatizado', B: 'hora de referência da partida', D: 'aclimatizado à hora local', X: 'desconhecida (7.1D)' }[fi.acc]}</span><span>Estado</span><span class="${['over', 'ext', 'ae'].includes(fi.status) ? 'bad' : 'ok'}">${FTL.STATUS_TEXT[fi.status]}</span></div>` : ''}
+    ${x.rest ? `<div class="kv"><span>Repouso antes</span><span class="${x.rest.short ? 'bad' : ''}">${hm(x.rest.gap)} <small>(mín. ${hm(x.rest.req)}: OM-A ${x.rest.oma != null ? hm(x.rest.oma) : '—'}, AE ${hm(x.rest.ae)})</small></span></div>` : ''}
+    ${disclaimer()}</div>
+    <div class="df">${x.actual ? '<button class="btn" data-act="cleardutyact">Voltar à escala</button>' : ''}<button class="btn primary" data-act="savedutyact">Guardar horas reais</button></div>`;
+  dlg.showModal();
 }
 
 // ------------------------------------------------------------------ MAIS
@@ -381,7 +466,7 @@ async function viewMais() {
   const roleRules = Object.entries(st.roleRules || {}).map(([k, v]) => `${k}=${v}`).join('\n');
   const typeMap = Object.entries(st.typeMap || {}).map(([k, v]) => `${k}=${v}`).join('\n');
   return `${card('Tema', `<div class="themes">${[['light', 'Claro'], ['dark', 'Escuro'], ['system', 'Sistema']].map(([k, l]) => `<button class="${st.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${l}</button>`).join('')}</div><p class="note">Também pode trocar no botão do canto superior direito.</p>`)}
-  ${card('Ajuda', `<p><a href="https://github.com/CT2HUU/Caderneta-de-Voo-Electr-nica/blob/claude/project-thread-iaxq80/docs/GUIA.md" target="_blank" rel="noopener">Guia de utilização e procedimento</a>: que ficheiros importar, o que fazer todos os meses e o que faz cada ecrã.</p>`)}
+  ${card('Ajuda', `<p><a href="https://github.com/CT2HUU/Caderneta-de-Voo-Electr-nica/blob/claude/project-thread-iaxq80/docs/GUIA.md" target="_blank" rel="noopener">Guia de utilização e procedimento</a>: que ficheiros importar, o que fazer todos os meses e o que faz cada ecrã.</p>${disclaimer()}`)}
   ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS ou PDF), Escalas (iCal ou XLS), template da caderneta electrónica (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
     <button class="btn primary block" data-act="import">Escolher ficheiros</button>
     <button class="btn block" data-act="paste" style="margin-top:8px">Colar escala (iCal) copiada</button><p class="note">No iPhone/iPad: partilhe o .ics com o atalho “Copiar para a Caderneta” (ver o guia) e toque aqui.</p>
@@ -409,7 +494,11 @@ async function viewMais() {
     <p class="note">O comandante não vê as horas de copiloto nas estatísticas; o copiloto não vê PIC (a menos que tenha horas PIC). A caderneta ANAC tem sempre todas as colunas.</p>
     <h3>Qualificação de instrução</h3><label class="f">Sou…<select data-set="qual">${[['', `Automático (agora: ${M.qual() === 'none' ? 'sem qualificação' : M.qual()})`], ['none', 'Piloto de linha (sem TRI/TRE)'], ['TRI', 'TRI — instrutor'], ['TRE', 'TRE — examinador']].map(([k, l]) => `<option value="${k}" ${(st.qual || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <p class="note">Sem TRI/TRE: no simulador só há Aluno ou Manning e não aparecem reuniões de instrutores (RIF). TRI junta Instrutor; TRE junta Instrutor e Verificador.</p>
-        <h3>Escala</h3><div class="grid2"><label class="f">Férias por ano (dias)<input data-set="leaveTotal" type="number" min="0" value="${esc(st.leaveTotal)}"></label><label class="f">Limite de assistências/ano<input data-set="standbyLimit" type="number" min="0" value="${esc(st.standbyLimit)}"></label></div>
+        <h3>Escala</h3><div class="grid2"><label class="f">Férias por ano (dias)<input data-set="leaveTotal" type="number" min="0" value="${esc(st.leaveTotal)}"></label><label class="f">Limite de assistências/ano<input data-set="standbyLimit" type="number" min="0" value="${esc(st.standbyLimit)}"></label>
+    <label class="f">Limite de assistências/mês<input data-set="standbyMonth" type="number" min="0" value="${esc(st.standbyMonth ?? 6)}"></label><label class="f">Assistências feitas…<select data-set="standbyWhere">${[['home', 'Em casa (25%)'], ['tap', 'Nas instalações / aeroporto']].map(([k, l]) => `<option value="${k}" ${(st.standbyWhere || 'home') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="f">Base (feriado municipal)<select data-set="base">${[['', `Automático (agora: ${({ OPO: 'Porto', LIS: 'Lisboa' })[M.homeBase()] || '—'})`], ['OPO', 'Porto (Maia)'], ['LIS', 'Lisboa'], ['none', 'Nenhum']].map(([k, l]) => `<option value="${k}" ${(st.base || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="f">Aniversário (dd-mm)<input data-set="birthday" value="${esc(st.birthday || '')}" placeholder="ex.: 24-06" inputmode="numeric"></label></div>
+    <label class="check"><input type="checkbox" data-set="folgaAlt" ${st.folgaAlt ? 'checked' : ''}><span>Regime alternativo de folgas (narrow body) <small>(até 11 dias entre folgas, AE cl. 21.ª n.º 6)</small></span></label>
+    <label class="f">Códigos de férias → tipo do AE <small>(CÓDIGO=Tipo; tipos: ${FTL.LEAVE_TYPES.join(', ')})</small><textarea data-map="leaveTypes" rows="3">${esc(Object.entries(st.leaveTypes || {}).map(([k, v]) => `${k}=${v}`).join('\n'))}</textarea></label>
     <label class="check"><input type="checkbox" data-set="watchEnabled" ${st.watchEnabled !== false ? 'checked' : ''}><span>Sou qualificado no Funchal <small>(mostra o cartão de aterragens/descolagens nos aeroportos abaixo)</small></span></label>
     <div class="grid2"><label class="f">Aeroportos a vigiar (ex.: FNC)<input data-set="watchAirports" value="${esc(st.watchAirports)}"></label><label class="f">Janela (meses)<input data-set="watchMonths" type="number" min="1" value="${esc(st.watchMonths)}"></label></div>
     <label class="f">Bases (para saber onde foi o simulador)<input data-set="homeBases" value="${esc(st.homeBases)}"></label>
@@ -425,7 +514,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.7.1';
+const VERSION = '1.8.0';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -442,8 +531,11 @@ async function exportStats() {
   row('Voos em feriado', (s) => s.holidays.length);
   const esca = [['Data', 'Início', 'Fim', 'Código', 'Categoria', 'Voos', 'Assistência activada por', 'Horas (eventos)', 'Estado']];
   for (const a of acts) esca.push([a.date, a.start.replace('T', ' '), a.end.replace('T', ' '), a.code, a.category, a.flights.join(' '), a.activated || '', hm(a.mins), a.done ? 'Feito' : 'Planeado']);
-  const dut = [['Data', 'Código', 'Categoria', 'C/I (Lisboa)', 'C/O (Lisboa)', 'Duty', 'Estimado', 'Estado']];
-  for (const x of M.duties()) dut.push([x.date, x.code, x.category, x.start.replace('T', ' '), x.end.replace('T', ' '), hm(x.mins), x.est ? 'sim' : '', x.done ? 'Feito' : 'Planeado']);
+  const dut = [['Data', 'Código', 'Categoria', 'C/I (Lisboa)', 'C/O (Lisboa)', 'Duty', 'Horas', 'Estado', 'Sectores', 'FDP', 'FDP máx.', 'Situação FDP', 'Repouso antes', 'Repouso mín.', 'Early', 'Late', 'Nocturno', 'Avisos']];
+  for (const x of FTL.analyze().list) dut.push([x.date, x.code, x.category, x.start.replace('T', ' '), x.end.replace('T', ' '), hm(x.mins), x.actual ? 'reais' : x.est ? 'estimadas' : 'escala', x.done ? 'Feito' : 'Planeado',
+    x.sectors || '', x.fdpInfo ? hm(x.fdp) : '', x.fdpInfo?.limit != null ? hm(x.fdpInfo.limit) : '', x.fdpInfo ? FTL.STATUS_TEXT[x.fdpInfo.status] : '', x.rest ? hm(x.rest.gap) : '', x.rest ? hm(x.rest.req) : '',
+    x.early ? 'sim' : '', x.late ? 'sim' : '', x.night ? 'sim' : '', x.flags.map((f) => FTL.FLAG_TEXT[f]).join('; ')]);
+  dut.push([]); dut.push([FTL.DISCLAIMER]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(stats), 'Estatísticas');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(voos), 'Voos');
@@ -603,6 +695,14 @@ document.addEventListener('click', async (ev) => {
     }
     case 'delmed': if (confirm('Apagar este registo?')) { S.medicals = S.medicals.filter((m) => m.id !== id); await M.save('medicals'); rerender(); } break;
     case 'statsxlsx': exportStats(); break;
+    case 'dutyedit': dutyForm(id); break;
+    case 'dutyok': await M.setDutyActual(id, '', ''); rerender(); toast('Ficam as horas da escala'); break;
+    case 'savedutyact': {
+      const ci = $('#dci', dlg).value, co = $('#dco', dlg).value;
+      if (!ci || !co || co <= ci) { toast('Indique o início e o fim (o fim depois do início)'); break; }
+      await M.setDutyActual(dlg.dataset.key, ci, co); dlg.close(); rerender(); toast('Horas reais guardadas'); break;
+    }
+    case 'cleardutyact': await M.setDutyActual(dlg.dataset.key, '', ''); dlg.close(); rerender(); toast('Voltou às horas da escala'); break;
     default:
   }
 });
@@ -619,7 +719,7 @@ document.addEventListener('change', async (ev) => {
     if (t.type === 'number') v = +v || 0;
     if (k === 'tags') v = [...new Set(v.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean))];
     S.settings[k] = v; S.settings._t = M.stamp(); await M.save('settings'); toast('Definição guardada', 1500);
-    if (['refDate', 'tags', 'watchAirports', 'watchMonths', 'watchEnabled', 'qual'].includes(k)) rerender();
+    if (['refDate', 'tags', 'watchAirports', 'watchMonths', 'watchEnabled', 'qual', 'base'].includes(k)) { M.invalidate(); rerender(); }
     return;
   }
   if (t.dataset.map) {
@@ -652,7 +752,7 @@ function embedCheck() {
   embedCheck();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   await M.load(); applyTheme(); render();
-  loadGeo().then(() => { M.setTzLookup(tzOf); rerender(); }).catch(() => {}); // nomes dos aeroportos no Resumo
+  loadGeo().then(() => { M.setTzLookup(tzOf, airport); rerender(); }).catch(() => {}); // nomes dos aeroportos no Resumo
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 window.__app = { M, S, render }; // para testes

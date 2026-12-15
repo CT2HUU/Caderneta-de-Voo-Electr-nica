@@ -200,3 +200,7 @@ details.card > summary::-webkit-details-marker { display: none; }
 details.card > summary::before { content: '›'; display: inline-block; transition: transform .15s; color: var(--muted, #888); }
 details.card[open] > summary::before { transform: rotate(90deg); }
 details.card .list { margin-top: 8px; }
+/* limites FTL / AE */
+.row.tap { cursor: pointer; }
+.card.ask { border: 1px solid var(--warn); }
+.note.disclaimer { border-left: 3px solid var(--warn); padding-left: 8px; }

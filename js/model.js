@@ -6,7 +6,12 @@ import { recordKey, mergeLogbook, mergeRoster, category as baseCategory } from '
 export const DEFAULT_TAGS = ['LVO', 'GO AROUND', 'MAYDAY', 'PANPAN', 'DIVERSION', 'RTO', 'AUTOLAND', 'MANUAL LDG', 'LINE CHECK', 'TRAINING', 'REFRESCAMENTO'];
 export const DEFAULT_SETTINGS = {
   theme: 'system', name: '', licence: '', address: '', logbookNo: 1,
-  leaveTotal: 42, standbyLimit: 12, refDate: '',
+  leaveTotal: 42, standbyLimit: 24, standbyMonth: 6, refDate: '',
+  standbyWhere: 'home', // assistências: 'home' (casa: 25%) | 'tap' (instalações/aeroporto: OM-A 100%, AE 50%)
+  base: '', // base para o feriado municipal: '' automático | 'OPO' (Maia) | 'LIS' (Lisboa) | 'none'
+  birthday: '', // dd-mm (folga de aniversário, AE cl. 21.ª n.º 11); só no dispositivo
+  folgaAlt: false, // regime alternativo narrow body: até 11 dias entre folgas (AE cl. 21.ª n.º 6)
+  leaveTypes: { SLIC: 'Escolares', RLIC: 'Remanescentes' }, // código de férias → tipo do AE
   tags: DEFAULT_TAGS,
   // a primeira regra que encaixa no código da sessão ganha
   roleRules: { REF: 'Aluno', OPC: 'Aluno', ATRAB: 'Aluno', SIMUMAD: 'Instrutor', '2O06': 'Instrutor' },
@@ -36,7 +41,7 @@ export const roles = () => (qual() === 'TRE' ? ['Aluno', 'Manning', 'Instrutor',
 const EMPTY = () => ({
   logbook: { pre: null, preFrom: null, records: [] },
   roster: { owner: null, acts: [], legs: [] },
-  edits: {}, simRoles: {}, blockNames: {}, medicals: [], imports: [],
+  edits: {}, simRoles: {}, blockNames: {}, medicals: [], imports: [], dutyActual: {},
   settings: structuredClone(DEFAULT_SETTINGS),
   meta: { lastBackup: '', demo: false },
 });
@@ -47,8 +52,15 @@ export async function load() {
   for (const k of KEYS) { const v = await db.get(k); if (v != null) S[k] = v; }
   S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...S.settings };
   // o antigo valor por defeito (40) passa a 42; um valor escolhido pelo piloto mantém-se
-  if (+S.settings.leaveTotal === 40 && !S.settings._leave42) { S.settings.leaveTotal = 42; S.settings._leave42 = true; await db.set('settings', S.settings); }
+  if (migrate()) await db.set('settings', S.settings);
   invalidate();
+}
+// valores por defeito antigos passam aos novos; um valor escolhido pelo piloto mantém-se
+function migrate() {
+  let ch = false; const st = S.settings;
+  if (+st.leaveTotal === 40 && !st._leave42) { st.leaveTotal = 42; st._leave42 = true; ch = true; }
+  if (+st.standbyLimit === 12 && !st._sb24) { st.standbyLimit = 24; st._sb24 = true; ch = true; }
+  return ch;
 }
 export async function save(...keys) { for (const k of (keys.length ? keys : KEYS)) await db.set(k, S[k]); invalidate(); }
 export async function wipe() { await db.clear(); Object.assign(S, EMPTY()); invalidate(); }
@@ -90,20 +102,43 @@ function easter(y) {
   return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
 }
 const HCACHE = new Map();
+/** Base do piloto para o feriado municipal: definição ou, em automático, o aeroporto de onde partem mais serviços. */
+let baseGuess = null;
+export function homeBase() {
+  const b = S.settings.base; if (b) return b === 'none' ? '' : b;
+  if (baseGuess != null) return baseGuess;
+  const homes = (S.settings.homeBases || '').toUpperCase().split(/[\s,;]+/).filter(Boolean);
+  const n = new Map(); const seen = new Set();
+  for (const l of S.roster.legs) { if (seen.has(l.duty)) continue; seen.add(l.duty); if (homes.includes(l.dep)) n.set(l.dep, (n.get(l.dep) || 0) + 1); }
+  baseGuess = [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  return baseGuess;
+}
+// feriado municipal do concelho do aeroporto da base (informativo): Porto → Maia, Lisboa → Lisboa
+export const MUNICIPAL = {
+  OPO: { name: 'Feriado municipal da Maia (base Porto)', date: (y) => { const d = new Date(Date.UTC(y, 6, 1)); const sun1 = 1 + ((7 - d.getUTCDay()) % 7); return `${y}-07-${String(sun1 + 8).padStart(2, '0')}`; } }, // segunda-feira a seguir ao 2.º domingo de julho
+  LIS: { name: 'Santo António (municipal, base Lisboa)', date: (y) => `${y}-06-13` },
+};
 export function holidays(y) {
-  if (HCACHE.has(y)) return HCACHE.get(y);
+  const base = homeBase(); const ck = `${y}|${base}`;
+  if (HCACHE.has(ck)) return HCACHE.get(ck);
   const e = easter(y), p = (m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   let hs = [[p(1, 1), 'Ano Novo'], [addDays(e, -2), 'Sexta-feira Santa'], [e, 'Páscoa'], [p(4, 25), 'Dia da Liberdade'], [p(5, 1), 'Dia do Trabalhador'],
     [addDays(e, 60), 'Corpo de Deus'], [p(6, 10), 'Dia de Portugal'], [p(8, 15), 'Assunção de Nossa Senhora'], [p(10, 5), 'Implantação da República'],
     [p(11, 1), 'Todos os Santos'], [p(12, 1), 'Restauração da Independência'], [p(12, 8), 'Imaculada Conceição'], [p(12, 25), 'Natal']];
   if (y >= 2013 && y <= 2015) hs = hs.filter(([, n]) => !['Corpo de Deus', 'Implantação da República', 'Todos os Santos', 'Restauração da Independência'].includes(n));
-  const m = new Map(hs.sort()); HCACHE.set(y, m); return m;
+  // Acordo de Empresa: também a Terça-feira de Carnaval e o feriado municipal da base
+  hs.push([addDays(e, -47), 'Carnaval (AE)']);
+  if (MUNICIPAL[base]) hs.push([MUNICIPAL[base].date(y), MUNICIPAL[base].name]);
+  const m = new Map(hs.sort()); HCACHE.set(ck, m); return m;
 }
 export const holidayName = (iso) => (iso ? holidays(+iso.slice(0, 4)).get(iso) || '' : '');
 
 // fuso horário de cada aeroporto (dado pelo módulo do mapa) para estimar horas planeadas da escala
 let tzOf = () => null;
-export const setTzLookup = (f) => { tzOf = f; invalidate(); };
+export let posOf = () => null; // aeroporto → {la, lo}
+export const setTzLookup = (f, pos) => { tzOf = f; if (pos) posOf = pos; invalidate(); };
+export const tzOfAirport = (c) => tzOf(c);
+export { localToUTC };
 function localToUTC(date, time, tz) {
   const guess = Date.parse(`${date}T${time}:00Z`);
   if (!tz) return guess;
@@ -135,7 +170,7 @@ export function codeCategory(code, fallback) {
 
 // ---------- dados derivados (em cache até mudar algo) ----------
 let cache = null;
-export const invalidate = () => { cache = null; };
+export const invalidate = () => { cache = null; baseGuess = null; HCACHE.clear(); };
 
 export function derived() {
   if (cache && cache.ref === ref()) return cache;
@@ -260,35 +295,67 @@ const DUTY_CATS = new Set(['Serviço de voo', 'Simulador', 'Formação', 'Reuni�
 const HOME_TZ = 'Europe/Lisbon';
 const REPORT = 60, RELEASE = 30, REST_GAP = 8 * 60;
 const lisUTC = (iso) => localToUTC(iso.slice(0, 10), iso.slice(11, 16), HOME_TZ);
+export const lisMs = lisUTC;
 export const lisLocal = (ms) => { // "YYYY-MM-DDTHH:MM" em Lisboa
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
     .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 };
 let dutyCache = null;
+const CAT_RANK = ['Serviço de voo', 'Simulador', 'Formação', 'Reunião de instrutores', 'Posicionamento'];
+const MERGE_GAP = 3 * 60; // serviços a menos de 3 h um do outro = o mesmo serviço; com um posicionamento pelo meio, até 6 h
+export const dutyKey = (code, startISO) => `${code}|${startISO.slice(0, 10)}`;
 export function duties() {
   const d = derived(); if (dutyCache && dutyCache.src === d) return dutyCache.list;
-  const R = ref(); const out = [];
-  const push = (a, s, e, est) => { const m = Math.round((e - s) / 6e4); if (m > 0 && m < 20 * 60) { const st = lisLocal(s); out.push({ date: st.slice(0, 10), start: st, end: lisLocal(e), mins: m, est, code: a.code, category: a.category, done: st.slice(0, 10) <= R }); } };
+  const R = ref(); const raw = [];
+  const push = (a, s, e, est, legs) => { const m = Math.round((e - s) / 6e4); if (m > 0 && m < 20 * 60) raw.push({ a, s, e, est, legs }); };
   for (const a of d.acts) {
     if (!DUTY_CATS.has(a.category)) continue;
     const s0 = lisUTC(a.start), e0 = lisUTC(a.end);
     const legs = a.flights.length ? S.roster.legs.filter((l) => a.flights.includes(l.flight) && l.date >= a.date && l.date <= a.end.slice(0, 10) && l.dep_t && l.arr_t)
       .map((l) => { const dep = localToUTC(l.date, l.dep_t, tzOf(l.dep)); let arr = localToUTC(l.date, l.arr_t, tzOf(l.arr)); let n = 0; while (arr <= dep && n++ < 2) arr += 864e5; return { ...l, depU: dep, arrU: arr }; })
       .sort((x, y) => x.depU - y.depU) : [];
-    if (!legs.length) { if (e0 - s0 < 18 * 36e5) push(a, s0, e0, false); continue; }
+    if (!legs.length) { if (e0 - s0 < 18 * 36e5) push(a, s0, e0, false, []); continue; }
     const groups = [[legs[0]]];
     for (const l of legs.slice(1)) { const g = groups[groups.length - 1]; if ((l.depU - g[g.length - 1].arrU) / 6e4 >= REST_GAP) groups.push([l]); else g.push(l); }
     groups.forEach((g, i) => {
       const last = g[g.length - 1];
       const s = i === 0 ? Math.min(s0, g[0].depU) : g[0].depU - REPORT * 6e4;
       const e = i === groups.length - 1 ? Math.max(e0, last.arrU) : last.arrU + (last.self_dhc ? 0 : RELEASE) * 6e4;
-      push(a, s, e, groups.length > 1 && (i > 0 || i < groups.length - 1));
+      push(a, s, e, groups.length > 1 && (i > 0 || i < groups.length - 1), g);
     });
   }
-  out.sort((x, y) => x.start.localeCompare(y.start));
+  raw.sort((x, y) => x.s - y.s);
+  const merged = [];
+  for (const r of raw) {
+    const p = merged[merged.length - 1];
+    const posi = r.a.category === 'Posicionamento' || p?.parts.some((x) => x.category === 'Posicionamento');
+    if (p && (r.s - p.e) / 6e4 < (posi ? 2 * MERGE_GAP : MERGE_GAP)) { p.e = Math.max(p.e, r.e); p.legs.push(...r.legs); p.parts.push(r.a); p.est = p.est || r.est; } else merged.push({ ...r, legs: [...r.legs], parts: [r.a] });
+  }
+  const out = merged.map((r) => {
+    const codes = [...new Set(r.parts.map((a) => a.code))];
+    const key = dutyKey(r.parts[0].code, lisLocal(r.s));
+    const act = val(S.dutyActual?.[key]);
+    let s = r.s, e = r.e; const actual = !!(act && act.ci && act.co);
+    if (actual) { s = lisUTC(act.ci); e = lisUTC(act.co); if (e <= s) e += 864e5; }
+    const legs = r.legs.sort((x, y) => x.depU - y.depU);
+    const ops = legs.filter((l) => !l.self_dhc);
+    const lastOp = ops[ops.length - 1];
+    // FDP: da apresentação até aos calços do último sector a operar (o C/O da escala = calços + 30 min)
+    const fdpEnd = !lastOp ? null : lastOp === legs[legs.length - 1] ? e - RELEASE * 6e4 : lastOp.arrU;
+    const pilots = Math.max(0, ...ops.map((l) => 1 + (l.crew || []).filter((c) => !c.dhc && ['CPT', 'OPT'].includes(c.role)).length));
+    const st = lisLocal(s);
+    return { key, date: st.slice(0, 10), start: st, end: lisLocal(e), sMs: s, eMs: e, mins: Math.round((e - s) / 6e4), est: r.est && !actual, actual, code: codes.join(' + '),
+      category: CAT_RANK.find((c) => r.parts.some((a) => a.category === c)) || r.parts[0].category, legs, sectors: ops.length, fdp: fdpEnd ? Math.round((fdpEnd - s) / 6e4) : 0, fdpEnd,
+      augmented: pilots >= 3, done: st.slice(0, 10) <= R, plannedStart: lisLocal(r.s), plannedEnd: lisLocal(r.e) };
+  });
   dutyCache = { src: d, list: out };
   return out;
+}
+/** Guarda as horas reais (C/I e C/O, hora de Lisboa) de um serviço; vazio apaga. */
+export async function setDutyActual(key, ci, co) {
+  S.dutyActual = { ...(S.dutyActual || {}), [key]: { v: ci && co ? { ci, co } : null, t: stamp() } };
+  await save('dutyActual');
 }
 /** Duty num período (feito) ou no planeado. */
 export function dutySummary(p) {
@@ -306,22 +373,6 @@ export function dutyMonths() {
   }
   return [...m.values()].sort((a, b) => b.ym.localeCompare(a.ym));
 }
-/** Limites de tempo (EASA ORO.FTL.210) à data de referência: duty 7/14/28 dias, block 28 dias / ano civil / 12 meses. */
-export function ftlNow() {
-  const R = ref(); const D = duties().filter((x) => x.done);
-  const dsum = (n) => D.filter((x) => x.date > addDays(R, -n)).reduce((t, x) => t + x.mins, 0);
-  const F = derived().items.filter((i) => (i.kind === 'FLT' || i.kind === 'ESC') && i.date <= R);
-  const bt = (i) => (i.kind === 'ESC' ? i.sched || 0 : i.total || 0);
-  const bsum = (from) => F.filter((i) => i.date > from).reduce((t, i) => t + bt(i), 0);
-  const escIn = (from) => F.some((i) => i.kind === 'ESC' && i.date > from);
-  return [
-    { label: 'Duty · 7 dias', mins: dsum(7), limit: 60 * 60 }, { label: 'Duty · 14 dias', mins: dsum(14), limit: 110 * 60 }, { label: 'Duty · 28 dias', mins: dsum(28), limit: 190 * 60 },
-    { label: 'Block · 28 dias', mins: bsum(addDays(R, -28)), limit: 100 * 60, est: escIn(addDays(R, -28)) },
-    { label: `Block · ${R.slice(0, 4)}`, mins: bsum(`${+R.slice(0, 4) - 1}-12-31`), limit: 900 * 60, est: escIn(`${+R.slice(0, 4) - 1}-12-31`) },
-    { label: 'Block · 12 meses', mins: bsum(addMonths(R, -12)), limit: 1000 * 60, est: escIn(addMonths(R, -12)) },
-  ];
-}
-
 export function recency90() {
   const R = ref(), from = addDays(R, -90);
   const all = derived().items.filter((i) => (i.kind === 'FLT' || i.kind === 'ESC') && i.date <= R);
@@ -589,11 +640,12 @@ export async function restore(bk, mode = 'merge') {
     S.edits = mergeStamped(S.edits, d.edits);
     S.simRoles = mergeStamped(S.simRoles, d.simRoles);
     S.blockNames = mergeStamped(S.blockNames, d.blockNames);
+    S.dutyActual = mergeStamped(S.dutyActual, d.dutyActual);
     S.medicals = unionBy(S.medicals, d.medicals, (m) => m.id);
     S.imports = unionBy(S.imports, d.imports, (m) => m.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
     if ((d.settings?._t || 0) > (S.settings._t || 0)) S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings };
   }
-  if (+S.settings.leaveTotal === 40 && !S.settings._leave42) { S.settings.leaveTotal = 42; S.settings._leave42 = true; }
+  migrate();
   S.meta = { ...S.meta, demo: !!d.meta?.demo && mode === 'replace', lastBackup: [S.meta?.lastBackup || '', d.meta?.lastBackup || '', bk.exported || ''].sort().pop() };
   await save();
   return { records: S.logbook.records.length, acts: S.roster.acts.length, edits: Object.keys(S.edits).length };

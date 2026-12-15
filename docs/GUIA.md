@@ -2,6 +2,8 @@
 
 App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 
+> ⚠︎ **Aviso:** a app faz uma análise geral e indicativa. Qualquer decisão operacional deve basear-se nos manuais (OM-A, ROV) e na regulamentação oficial em vigor, e não na app.
+
 > Todas as imagens deste guia usam **dados fictícios** (modo demo). Os teus dados nunca saem do dispositivo: ficam guardados no browser (IndexedDB) e só os copias para outro sítio quando exportas uma cópia de segurança.
 
 ---
@@ -50,9 +52,14 @@ Se o botão não conseguir ler a área de transferência, abre-se uma caixa: man
 1. Exporta do PortalDOV a **Caderneta** (XLS ou PDF) do mês que acabou (ou de um período maior, porque os voos repetidos não se duplicam).
 2. Exporta o **iCal** do mês que acabou (o realizado, que actualiza a tripulação e as alterações) e o do mês seguinte já publicado (o planeado). Vale sempre o iCal importado por último, por isso importa-os pela ordem em que os exportaste e não voltes a importar um iCal antigo depois de um mais recente do mesmo mês.
 3. Importa os dois em **Mais › Importar ficheiros**.
-4. Revê em **Voos** os voos novos: observações, tags (LVO, GO AROUND, MAYDAY…) e os ✓ "em folga", "em férias" ou "a pedido".
-5. **Exporta uma cópia de segurança** (*Exportar cópia*).
-6. Quando precisares de enviar à ANAC: **Mais › Caderneta ANAC › Gerar Excel ANAC** e/ou **PDF**, e assina com a Chave Móvel Digital, como dizem as instruções da caderneta electrónica.
+4. Se ainda não o fizeste no fim de cada serviço, confirma as **horas reais** dos serviços do mês em *Escala › Duty* (ver abaixo).
+5. Revê em **Voos** os voos novos: observações, tags (LVO, GO AROUND, MAYDAY…) e os ✓ "em folga", "em férias" ou "a pedido".
+6. **Exporta uma cópia de segurança** (*Exportar cópia*).
+7. Quando precisares de enviar à ANAC: **Mais › Caderneta ANAC › Gerar Excel ANAC** e/ou **PDF**, e assina com a Chave Móvel Digital, como dizem as instruções da caderneta electrónica.
+
+### No fim de cada serviço de voo
+
+A escala (iCal) só tem as horas planeadas. No fim do serviço do dia, a app mostra no **Resumo** o cartão *"Fim do serviço de dd/mm?"*: toca em **Actualizar horas** e põe a hora real de apresentação (C/I) e de fim (C/O), ou em **Foram as da escala**. Também podes tocar em qualquer serviço em *Escala › Duty*. Os limites, o FDP e os repousos passam a usar as horas reais; sem isso são indicativos.
 
 ### Voos fora do PortalDOV
 
@@ -93,7 +100,14 @@ O cartão **Escala no período** conta, para o período escolhido, os serviços 
 
 **Horas de serviço (duty)**: duty total do período, n.º de serviços, média e maior duty. Conta do C/I ao C/O, pela escala iCal: voo, simulador, formação, RIF e posicionamentos. Nos serviços de um só dia, o iCal dá o C/I e o C/O exactos. Nos serviços de vários dias com estadia (longo curso), só há o C/I do primeiro dia e o C/O do último, por isso os dias são separados pelos voos e estimados (C/I 1 h antes da primeira partida, C/O 30 min depois da última chegada, 0 se a última perna for posicionamento). Esses aparecem com **~**. Os créditos (DTYCRD/BLKCRD) não entram.
 
-**Limites de tempo**: duty nos últimos 7, 14 e 28 dias e block nos últimos 28 dias, no ano civil e em 12 meses, comparados com os limites EASA ORO.FTL.210 (60 h, 110 h, 190 h; 100 h, 900 h, 1000 h). O Acordo de Empresa pode ser mais restritivo.
+Dois serviços a menos de 3 h um do outro (6 h se um deles for um posicionamento, por exemplo o autocarro TP19xx logo a seguir ao voo) contam como um só serviço.
+
+**Limites de tempo**, à data de referência, em duas tabelas:
+
+- **FTL (OM-A cap. 7, tripulação técnica)**: duty 55 h em 7 dias, 110 h em 14 dias e 190 h em 28 dias; block 95 h em 28 dias, 900 h em 52 semanas e 1000 h em 12 meses.
+- **Acordo de Empresa (RUPT cl. 30.ª e 31.ª)**: voo + simulador 90 h em 28 dias, 270 h no trimestre civil e 850 h em 52 semanas (o simulador conta, excepto como aluno em cursos de qualificação); tempo de trabalho 48 h em 7 dias, 180 h em 28 dias, 480 h no trimestre e 1800 h em 52 semanas (duty + exames médicos).
+
+As assistências em casa contam a 25% (nas instalações/aeroporto: 100% no OM-A e 50% no AE; escolhe nas Definições). Por baixo aparece um resumo dos avisos do ano (FDP, repousos, recuperação, folgas). O detalhe está em *Escala › Limites*.
 
 ![Aeroportos e aviões](img/03-aeroportos-avioes.png)
 
@@ -131,11 +145,15 @@ As rotas voadas desenhadas em arco, com a espessura proporcional ao n.º de voos
 
 ![Férias](img/09-ferias.png)
 
-**Férias**: dias gozados e dias restantes face ao direito anual (42 dias por defeito, editável), mais as ausências (licença parental, faltas).
+**Férias**: dias gozados e dias restantes face ao direito anual (42 dias por defeito, editável), mais as ausências (licença parental, faltas). O cartão **Férias pelo Acordo de Empresa** separa os dias por tipo (preferenciais, escolares, variáveis e remanescentes; SLIC = escolares e RLIC = remanescentes por defeito, os outros códigos defines nas Definições), verifica as regras dos períodos (até 4; o maior com pelo menos 14 dias e o menor com pelo menos 7) e mostra a pontuação de cada período por quinzena (+4, +2, −2, −4; as variáveis não pontuam).
+
+![Folgas](img/22-folgas.png)
+
+**Folgas**: folgas por mês face ao mínimo do AE (10, menos 2 por cada 7 dias de férias ou ausência) e aos 7 dias livres do OM-A; folgas no ano (111), dias livres em 12 semanas (24), intervalos de mais de 6 dias entre folgas (11 no regime alternativo, nas Definições), o último sábado + domingo de folga (de 6 em 6 semanas) e a folga de aniversário (põe o dia nas Definições). No mesmo separador, **Trabalho em folga ou férias** conta, pelos ✓ dos voos, os convites aceites por trimestre (máx. 2), os dias de folga pagos (máx. 8 por ano) e os dias de férias cedidos (máx. 4 por ano), como no RRRGS cl. 13.ª-B.
 
 ![Assistências](img/10-assistencias.png)
 
-**Assistências**: quantas fizeste face ao limite anual (12 por defeito) e quantas foram **activadas** (houve serviço no mesmo dia), com a percentagem.
+**Assistências**: quantas fizeste face ao limite anual (24 por ano civil, assistências + reservas) e por mês (6), e quantas foram **activadas** (houve serviço no mesmo dia), com a percentagem.
 
 ![Simulador](img/11-simulador.png)
 
@@ -145,11 +163,26 @@ As rotas voadas desenhadas em arco, com a espessura proporcional ao n.º de voos
 
 **Médicos**: exames aeromédicos (UCSO) e medicina no trabalho (MDTO), com a data do último.
 
-**Duty**: horas de serviço por mês (n.º de serviços, total e maior duty) e, ao abrir cada mês, a lista dia a dia com o código, C/I–C/O (hora de Lisboa) e a duração. Estimado e planeado aparecem marcados. A folha *Duty* também vai no Excel de *Exportar estatísticas*.
+**Duty**: horas de serviço por mês (n.º de serviços, total e maior duty) e, ao abrir cada mês, a lista dia a dia com o código, C/I–C/O (hora de Lisboa), a duração, o **FDP e o seu máximo**, o **repouso antes** e o mínimo, e se foi early start, late finish ou nocturno. Horas reais, escala, estimado e planeado aparecem marcados. Toca num serviço para pôr as horas reais.
+
+![Horas reais de um serviço](img/23-duty-horas-reais.png)
+
+A folha *Duty* do Excel de *Exportar estatísticas* tem tudo isto.
+
+![Limites](img/21-limites.png)
+
+**Limites**: as tabelas de limites acumulados (OM-A e AE) e:
+
+- **Recuperação semanal (OM-A)**: 36 h com 2 noites locais, no máximo de 168 em 168 h, 60 h depois de 4 serviços disruptivos, e 2 dias locais duas vezes por mês.
+- **Serviços disruptivos e nocturnos**: early start (apresentação 05:00–05:59), late finish (fim 23:00–01:59), nocturnos (23:00–06:29) e LND, com os limites do AE (máx. 2 nocturnos seguidos e 3 em 7 dias).
+- **FDP acima do máximo**: o FDP vai da apresentação aos calços do último sector a operar. O máximo é o mais restritivo entre o OM-A (tabela 7.1C, ou 7.1D se a aclimatização for desconhecida, com a extensão de 1 h da 7.1E) e o AE (cl. 35.ª no médio-curso, incluindo as 6 h fora da base com apresentação entre as 22h e as 6h; cl. 43.ª no longo-curso).
+- **Repouso abaixo do mínimo**: OM-A (12 h na base, 10 h fora, 14 h com 4 h ou mais de fuso, ou o serviço anterior se for maior) e AE cl. 34.ª e 41.ª (12 h antes de voo na base, 9 h antes de solo, 11 h fora, +2 h se o serviço tocou 02:00–05:59; longo-curso com os factores). Conta sempre o maior.
+
+Tudo isto é indicativo, sobretudo enquanto as horas forem as da escala.
 
 ![Escala planeada](img/13-escala-planeado.png)
 
-**Planeado**: a lista do que está escalado no futuro. Os separadores da Escala são Férias, Assistências, Simulador, Médicos, Formação, Duty, Planeado e Feriados. Também há os separadores **Formação** (eLearning, Ground e RIF, em horas) e **Feriados** (feriados nacionais calculados automaticamente).
+**Planeado**: a lista do que está escalado no futuro. Os separadores da Escala são Férias, Folgas, Assistências, Duty, Limites, Simulador, Médicos, Formação, Planeado e Feriados. Também há os separadores **Formação** (eLearning, Ground e RIF, em horas) e **Feriados** (feriados nacionais, Terça-feira de Carnaval e o feriado municipal da base, que o AE também conta: base do Porto = Maia, na segunda-feira a seguir ao 2.º domingo de julho, porque o aeroporto fica na Maia; base de Lisboa = 13 de junho. A base escolhe-se nas Definições ou é detectada pela escala. É só informativo).
 
 ### Mais
 
@@ -167,7 +200,7 @@ As rotas voadas desenhadas em arco, com a espessura proporcional ao n.º de voos
 
 ![Definições](img/16-definicoes.png)
 
-**Definições**: dados do piloto, posto (Comandante/Copiloto), qualificação de instrução, férias por ano, limite de assistências, Funchal, tags, códigos da escala (o significado de cada código, editável), regras da função no simulador e tipos de avião.
+**Definições**: dados do piloto, posto (Comandante/Copiloto), qualificação de instrução, férias por ano, limites de assistências (ano e mês) e onde são feitas, base (feriado municipal), aniversário, regime alternativo de folgas, códigos de férias → tipo do AE, Funchal, tags, códigos da escala (o significado de cada código, editável), regras da função no simulador e tipos de avião.
 
 ### Tema e PC
 

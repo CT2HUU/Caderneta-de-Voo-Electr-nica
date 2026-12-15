@@ -3,6 +3,8 @@ import fs from 'fs';
 import assert from 'assert/strict';
 import * as P from '../js/parse.js';
 import * as PDF from '../js/pdfparse.js';
+import * as M from '../js/model.js';
+import * as FTL from '../js/ftl.js';
 
 const ics = fs.readFileSync(new URL('./fixtures/escala_sintetica.ics', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('./fixtures/escala_sintetica.html', import.meta.url), 'utf8');
@@ -99,6 +101,27 @@ assert.equal(m5.records.length, 2, 'mesma rota mais tarde no dia é outro voo');
   const mm2 = P.mergeLogbook({ pre: null, records: [man] }, { pre: null, records: [{ ...f0, dep_t: '10:05', dov_obs: 'importado com mais campos', instr: 5 }] });
   assert.equal(mm2.records.length, 1); assert.equal(mm2.records[0].src, 'manual');
 }
+
+// limites FTL (OM-A 7.1C/7.1D/7.1E) e AE (cl. 35.ª e 43.ª)
+assert.equal(FTL.omaMax(5 * 60, 2, 'A'), 720);
+assert.equal(FTL.omaMax(10 * 60 + 58, 3, 'A'), 750);
+assert.equal(FTL.omaMax(18 * 60, 1, 'A'), 660);
+assert.equal(FTL.omaMax(3 * 60, 4, 'A'), 600);
+assert.equal(FTL.omaMax(10 * 60, 3, 'X'), 630);
+assert.equal(FTL.omaExt(7 * 60, 2), 840);
+assert.equal(FTL.omaExt(15 * 60 + 40, 3), null);
+assert.equal(FTL.aeMedium(5 * 60, 2), 630);
+assert.equal(FTL.aeMedium(19 * 60, 3), 615);
+assert.equal(FTL.aeMedium(9 * 60, 6), 705);
+assert.equal(FTL.aeLong(6 * 60 + 56, 2, true), 675);
+assert.equal(FTL.aeLong(8 * 60, 1, false), 660);
+assert.equal(FTL.overlap(Date.parse('2026-01-10T01:00:00Z'), Date.parse('2026-01-10T07:00:00Z'), 'UTC', 120, 360), 240);
+// feriados do AE: Carnaval e municipal da base (Maia: segunda-feira a seguir ao 2.º domingo de julho)
+M.S.settings.base = 'OPO'; M.invalidate();
+assert.equal(M.holidays(2027).get('2027-07-12'), M.MUNICIPAL.OPO.name);
+assert.equal(M.holidays(2026).get('2026-02-17'), 'Carnaval (AE)');
+M.S.settings.base = 'LIS'; M.invalidate();
+assert.ok(M.holidays(2026).get('2026-06-13'));
 
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais
 console.log('ok — todos os testes passaram');
