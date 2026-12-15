@@ -2,6 +2,7 @@
 *.json
 !manifest.webmanifest
 !package.json
+!version.json
 !lib/package.json
 !data/airports.json
 !data/land.json
