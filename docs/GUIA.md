@@ -59,7 +59,7 @@ Se o botão não conseguir ler a área de transferência, abre-se uma caixa: man
 
 ### No fim de cada serviço de voo
 
-A escala (iCal) só tem as horas planeadas. No fim do serviço do dia, a app mostra no **Resumo** o cartão *"Fim do serviço de dd/mm?"*: toca em **Actualizar horas** e põe a hora real de apresentação (C/I) e de fim (C/O), ou em **Foram as da escala**. Também podes tocar em qualquer serviço em *Escala › Duty*. Os limites, o FDP e os repousos passam a usar as horas reais; sem isso são indicativos.
+A escala (iCal) só tem as horas planeadas. No fim do serviço do dia, a app mostra no **Resumo** o cartão *"Fim do serviço de dd/mm?"*: toca em **Actualizar horas** e põe a hora real de apresentação (Sign-on) e de fim (Sign-off), ou em **Foram as da escala**. Também podes tocar em qualquer serviço em *Escala › Duty*. Os limites, o FDP e os repousos passam a usar as horas reais; sem isso são indicativos.
 
 ### Voos fora do PortalDOV
 
@@ -98,7 +98,7 @@ O cartão **Escala no período** conta, para o período escolhido, os serviços 
 - **Recência (90 dias)**: a regra FCL.060(b) e até quando tens as 3 aterragens válidas.
 - **Funchal**: descolagens e aterragens em FNC nos últimos 6 meses. Só aparece se activares *"Sou qualificado no Funchal"* nas Definições.
 
-**Horas de serviço (duty)**: duty total do período, n.º de serviços, média e maior duty. Conta do C/I ao C/O, pela escala iCal: voo, simulador, formação, RIF e posicionamentos. Nos serviços de um só dia, o iCal dá o C/I e o C/O exactos. Nos serviços de vários dias com estadia (longo curso), só há o C/I do primeiro dia e o C/O do último, por isso os dias são separados pelos voos e estimados (C/I 1 h antes da primeira partida, C/O 30 min depois da última chegada, 0 se a última perna for posicionamento). Esses aparecem com **~**. Os créditos (DTYCRD/BLKCRD) não entram.
+**Horas de serviço (duty)**: duty total do período, n.º de serviços, média e maior duty. Conta do Sign-on ao Sign-off, pela escala iCal: voo, simulador, formação, RIF e posicionamentos. Nos serviços de um só dia, o iCal dá o Sign-on e o Sign-off exactos. Nos serviços de vários dias com estadia (longo curso), só há o Sign-on do primeiro dia e o Sign-off do último, por isso os dias são separados pelos voos e estimados (Sign-on 1 h antes da primeira partida, Sign-off 30 min depois da última chegada, 0 se a última perna for posicionamento). Esses aparecem com **~**. Os créditos (DTYCRD/BLKCRD) não entram.
 
 Dois serviços a menos de 3 h um do outro (6 h se um deles for um posicionamento, por exemplo o autocarro TP19xx logo a seguir ao voo) contam como um só serviço.
 
@@ -163,7 +163,7 @@ As rotas voadas desenhadas em arco, com a espessura proporcional ao n.º de voos
 
 **Médicos**: exames aeromédicos (UCSO) e medicina no trabalho (MDTO), com a data do último.
 
-**Duty**: horas de serviço por mês (n.º de serviços, total e maior duty) e, ao abrir cada mês, a lista dia a dia com o código, C/I–C/O (hora de Lisboa), a duração, o **FDP e o seu máximo**, o **repouso antes** e o mínimo, e se foi early start, late finish ou nocturno. Horas reais, escala, estimado e planeado aparecem marcados. Toca num serviço para pôr as horas reais.
+**Duty**: horas de serviço por mês (n.º de serviços, total e maior duty) e, ao abrir cada mês, a lista dia a dia com o código, Sign-on–Sign-off (hora de Lisboa), a duração, o **FDP e o seu máximo**, o **repouso antes** e o mínimo, e se foi early start, late finish ou nocturno. Horas reais, escala, estimado e planeado aparecem marcados. Toca num serviço para pôr as horas reais.
 
 ![Horas reais de um serviço](img/23-duty-horas-reais.png)
 

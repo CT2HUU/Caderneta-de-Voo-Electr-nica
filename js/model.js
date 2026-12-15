@@ -288,8 +288,8 @@ function countTags(list) {
 
 /** Recência FCL.060: 3 descolagens e 3 aterragens nos últimos 90 dias. */
 // ---------- horas de serviço (duty) ----------
-// iCal: início/fim de cada actividade = C/I e C/O (horas de Lisboa). Num serviço de vários dias (estadias) só há o C/I do
-// primeiro dia e o C/O do último: os dias do meio são estimados pelos voos (C/I 1 h antes da 1.ª partida, C/O 30 min
+// iCal: início/fim de cada actividade = Sign-on e Sign-off (horas de Lisboa). Num serviço de vários dias (estadias) só há o Sign-on do
+// primeiro dia e o Sign-off do último: os dias do meio são estimados pelos voos (Sign-on 1 h antes da 1.ª partida, Sign-off 30 min
 // depois da última chegada, 0 se a última perna for posicionamento).
 const DUTY_CATS = new Set(['Serviço de voo', 'Simulador', 'Formação', 'Reunião de instrutores', 'Posicionamento']);
 const HOME_TZ = 'Europe/Lisbon';
@@ -341,7 +341,7 @@ export function duties() {
     const legs = r.legs.sort((x, y) => x.depU - y.depU);
     const ops = legs.filter((l) => !l.self_dhc);
     const lastOp = ops[ops.length - 1];
-    // FDP: da apresentação até aos calços do último sector a operar (o C/O da escala = calços + 30 min)
+    // FDP: da apresentação até aos calços do último sector a operar (o Sign-off da escala = calços + 30 min)
     const fdpEnd = !lastOp ? null : lastOp === legs[legs.length - 1] ? e - RELEASE * 6e4 : lastOp.arrU;
     const pilots = Math.max(0, ...ops.map((l) => 1 + (l.crew || []).filter((c) => !c.dhc && ['CPT', 'OPT'].includes(c.role)).length));
     const st = lisLocal(s);
@@ -352,7 +352,7 @@ export function duties() {
   dutyCache = { src: d, list: out };
   return out;
 }
-/** Guarda as horas reais (C/I e C/O, hora de Lisboa) de um serviço; vazio apaga. */
+/** Guarda as horas reais (Sign-on e Sign-off, hora de Lisboa) de um serviço; vazio apaga. */
 export async function setDutyActual(key, ci, co) {
   S.dutyActual = { ...(S.dutyActual || {}), [key]: { v: ci && co ? { ci, co } : null, t: stamp() } };
   await save('dutyActual');

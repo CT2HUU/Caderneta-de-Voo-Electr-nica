@@ -98,7 +98,7 @@ function dutyCard(p) {
   const d = M.dutySummary(p);
   if (!d.n) return card('Horas de serviço (duty)', '<p class="muted small">Sem serviços neste período (precisa da escala em iCal).</p>');
   return card(`Horas de serviço (duty)${p.planned ? ' planeadas' : ''}`, `<div class="kpis">${kpi(hm(d.mins), 'duty total')}${kpi(d.n, 'serviços')}${kpi(hm(d.avg), 'média por serviço')}${kpi(d.max ? hm(d.max.mins) : '—', 'maior duty' + (d.max ? ` <small>${dmy(d.max.date)}</small>` : ''))}</div>
-    <p class="note">Do C/I ao C/O, pela escala iCal (voo, simulador, formação, RIF, posicionamentos).${d.est ? ` ${d.est} serviço(s) de vários dias com estadia têm os dias estimados (C/I 1 h antes da 1.ª partida, C/O 30 min depois da última chegada).` : ''} <a href="#escala" data-act="esc" data-id="duty">Por dia e por mês ›</a></p>`);
+    <p class="note">Do Sign-on ao Sign-off, pela escala iCal (voo, simulador, formação, RIF, posicionamentos).${d.est ? ` ${d.est} serviço(s) de vários dias com estadia têm os dias estimados (Sign-on 1 h antes da 1.ª partida, Sign-off 30 min depois da última chegada).` : ''} <a href="#escala" data-act="esc" data-id="duty">Por dia e por mês ›</a></p>`);
 }
 const pctRow = (x) => { const pc = Math.round(100 * x.mins / x.limit); return `<tr><td>${x.label}</td><td>${x.est ? '~' : ''}${hm(Math.round(x.mins))}</td><td>${hm(x.limit)}</td><td class="${pc >= 100 ? 'bad' : pc >= 90 ? 'warn' : ''}">${pc}%</td></tr>`; };
 const limTable = (rows) => `<table class="t"><tr><th></th><th>Feito</th><th>Limite</th><th>%</th></tr>${rows.map(pctRow).join('')}</table>`;
@@ -349,7 +349,7 @@ function escDuty() {
   const A2 = new Map(FTL.analyze().list.map((x) => [x.key, x]));
   const R = M.ref().slice(0, 7);
   return pendingCard() + card('Duty por mês', `<table class="t"><tr><th>Mês</th><th>Serviços</th><th>Duty</th><th>Maior</th></tr>${ms.map((m) => `<tr><td>${mon(m.ym)}${m.planned === m.n ? ' <small class="muted">planeado</small>' : m.planned ? ' <small class="muted">em parte planeado</small>' : ''}</td><td>${m.n}</td><td>${m.est ? '~' : ''}${hm(m.mins)}</td><td>${hm(m.max)}</td></tr>`).join('')}</table>
-    <p class="note">Horas de Lisboa, do C/I ao C/O. ~ = inclui dias de estadia estimados. Serviços a menos de 3 h um do outro (6 h se um deles for um posicionamento) contam como um só. Toque num serviço para pôr as horas reais.</p>`)
+    <p class="note">Horas de Lisboa, do Sign-on ao Sign-off. ~ = inclui dias de estadia estimados. Serviços a menos de 3 h um do outro (6 h se um deles for um posicionamento) contam como um só. Toque num serviço para pôr as horas reais.</p>`)
     + ms.map((m) => `<details class="card" ${m.ym === R ? 'open' : ''}><summary><b>${mon(m.ym)}</b> <span class="muted small">${m.n} serviços · ${m.est ? '~' : ''}${hm(m.mins)}</span></summary>
       <ul class="list">${m.list.map((x) => dutyRow(A2.get(x.key) || { ...x, flags: [] })).join('')}</ul></details>`).join('') + `<div class="pad">${disclaimer()}</div>`;
 }
@@ -446,7 +446,7 @@ function dutyForm(key) {
   dlg.innerHTML = `<div class="dh"><h2>Serviço ${dmy(x.date)}</h2><button class="x" data-act="close">×</button></div><div class="db">
     <p class="small"><b>${esc(x.code)}</b> · ${esc(x.category)}${x.legs.length ? '<br>' + x.legs.map((l) => `${l.dep}–${l.arr}${l.self_dhc ? ' (DH)' : ''}`).join(' · ') : ''}</p>
     <p class="small muted">Pela escala: ${x.plannedStart.replace('T', ' ').slice(5)} – ${x.plannedEnd.replace('T', ' ').slice(5)} (hora de Lisboa)</p>
-    <label class="f">Apresentação (C/I) real<input type="datetime-local" id="dci" value="${x.start}"></label><label class="f">Fim (C/O) real<input type="datetime-local" id="dco" value="${x.end}"></label>
+    <label class="f">Apresentação (Sign-on) real<input type="datetime-local" id="dci" value="${x.start}"></label><label class="f">Fim (Sign-off) real<input type="datetime-local" id="dco" value="${x.end}"></label>
     <p class="note">Hora de Lisboa. O fim é a saída de serviço (calços do último voo + 30 min, ou no fim do posicionamento).</p>
     ${fi ? `<div class="kv"><span>FDP</span><span>${hm(x.fdp)}</span><span>Máximo</span><span>${fi.limit != null ? hm(fi.limit) : '—'} <small>OM-A ${fi.oma != null ? hm(fi.oma) : '—'}${fi.ae != null ? ' · AE ' + hm(fi.ae) : ''}${fi.ext != null ? ' · c/ extensão ' + hm(fi.ext) : ''}</small></span>
       <span>Aclimatização</span><span>${{ A: 'aclimatizado', B: 'hora de referência da partida', D: 'aclimatizado à hora local', X: 'desconhecida (7.1D)' }[fi.acc]}</span><span>Estado</span><span class="${['over', 'ext', 'ae'].includes(fi.status) ? 'bad' : 'ok'}">${FTL.STATUS_TEXT[fi.status]}</span></div>` : ''}
@@ -514,7 +514,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -531,7 +531,7 @@ async function exportStats() {
   row('Voos em feriado', (s) => s.holidays.length);
   const esca = [['Data', 'Início', 'Fim', 'Código', 'Categoria', 'Voos', 'Assistência activada por', 'Horas (eventos)', 'Estado']];
   for (const a of acts) esca.push([a.date, a.start.replace('T', ' '), a.end.replace('T', ' '), a.code, a.category, a.flights.join(' '), a.activated || '', hm(a.mins), a.done ? 'Feito' : 'Planeado']);
-  const dut = [['Data', 'Código', 'Categoria', 'C/I (Lisboa)', 'C/O (Lisboa)', 'Duty', 'Horas', 'Estado', 'Sectores', 'FDP', 'FDP máx.', 'Situação FDP', 'Repouso antes', 'Repouso mín.', 'Early', 'Late', 'Nocturno', 'Avisos']];
+  const dut = [['Data', 'Código', 'Categoria', 'Sign-on (Lisboa)', 'Sign-off (Lisboa)', 'Duty', 'Horas', 'Estado', 'Sectores', 'FDP', 'FDP máx.', 'Situação FDP', 'Repouso antes', 'Repouso mín.', 'Early', 'Late', 'Nocturno', 'Avisos']];
   for (const x of FTL.analyze().list) dut.push([x.date, x.code, x.category, x.start.replace('T', ' '), x.end.replace('T', ' '), hm(x.mins), x.actual ? 'reais' : x.est ? 'estimadas' : 'escala', x.done ? 'Feito' : 'Planeado',
     x.sectors || '', x.fdpInfo ? hm(x.fdp) : '', x.fdpInfo?.limit != null ? hm(x.fdpInfo.limit) : '', x.fdpInfo ? FTL.STATUS_TEXT[x.fdpInfo.status] : '', x.rest ? hm(x.rest.gap) : '', x.rest ? hm(x.rest.req) : '',
     x.early ? 'sim' : '', x.late ? 'sim' : '', x.night ? 'sim' : '', x.flags.map((f) => FTL.FLAG_TEXT[f]).join('; ')]);
