@@ -97,15 +97,28 @@ export function parseICS(text, srcName = '') {
         reg: gg(/Matricula:[ \t]*(\w*)/), duty, self_role: me.role, self_dhc: me.dhc, crew: crew.filter((c) => c.id !== owner) });
     }
   }
-  return { owner, acts, legs };
+  // período pedido na exportação ("Escala TAP 01-01-2026 a 31-01-2026"); sem ele, os dias interiores das actividades
+  const rm = x.match(/X-WR-CALNAME:[^\n]*?(\d\d)-(\d\d)-(\d{4})\s+a\s+(\d\d)-(\d\d)-(\d{4})/);
+  let range = rm ? { from: `${rm[3]}-${rm[2]}-${rm[1]}`, to: `${rm[6]}-${rm[5]}-${rm[4]}` } : null;
+  if (!range && acts.length) {
+    const ds = acts.map((a) => a.start.slice(0, 10)).sort(); const d1 = new Date(ds[0] + 'T12:00:00Z'); const d2 = new Date(ds[ds.length - 1] + 'T12:00:00Z');
+    d1.setUTCDate(d1.getUTCDate() + 1); d2.setUTCDate(d2.getUTCDate() - 1);
+    const f = d1.toISOString().slice(0, 10), t = d2.toISOString().slice(0, 10); if (f <= t) range = { from: f, to: t };
+  }
+  return { owner, acts, legs, range };
 }
 
 /** Junta actividades/pernas sem duplicados (fica o registo com mais informação). */
 export function mergeRoster(base, add, today = '') {
-  // dias futuros (planeado) que a nova exportação cobre: a versão nova substitui a antiga (a escala pode ter mudado)
-  if (today) {
+  // iCal: nos dias do período exportado, a importação mais recente substitui tudo o que havia
+  // (planeado → realizado: tripulação, horas, trocas e cancelamentos)
+  const inR = add.range ? (d) => d >= add.range.from && d <= add.range.to : null;
+  if (inR) {
+    base = { ...base, acts: base.acts.filter((a) => !inR(a.start.slice(0, 10))), legs: base.legs.filter((l) => !inR(l.date)) };
+  } else if (today) {
+    // escala em XLS (sem tripulação): só substitui as actividades dos dias futuros que cobre
     const fut = new Set(add.acts.map((a) => a.start.slice(0, 10)).filter((d) => d > today));
-    if (fut.size) base = { ...base, acts: base.acts.filter((a) => !fut.has(a.start.slice(0, 10))), legs: base.legs.filter((l) => !fut.has(l.date)) };
+    if (fut.size) base = { ...base, acts: base.acts.filter((a) => !fut.has(a.start.slice(0, 10))) };
   }
   const ak = (a) => a.start + '|' + a.code.toUpperCase();
   const am = new Map(base.acts.map((a) => [ak(a), a]));

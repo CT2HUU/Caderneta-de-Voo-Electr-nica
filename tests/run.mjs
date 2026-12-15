@@ -78,5 +78,20 @@ assert.equal(m4.records.length, 1); assert.equal(m4.records[0].dov_obs, 'mais in
 const m5 = P.mergeLogbook({ pre: null, records: [f0] }, { pre: null, records: [{ ...f0, dep_t: '15:00' }] });
 assert.equal(m5.records.length, 2, 'mesma rota mais tarde no dia é outro voo');
 
+// iCal realizado importado depois do planeado: substitui tripulação, trocas e cancelamentos nos dias do período
+{
+  const old = { owner: '1', range: { from: '2025-03-01', to: '2025-03-31' },
+    acts: [{ start: '2025-03-10T08:00', end: '2025-03-10T18:00', code: '1ZZZ1P', category: 'Serviço de voo', info: 900 }, { start: '2025-03-12T08:00', end: '2025-03-12T18:00', code: '1YYY1P', category: 'Serviço de voo', info: 900 }],
+    legs: [{ date: '2025-03-10', flight: 'TP1', dep: 'AAA', dep_t: '08:00', crew: [{ id: '2', role: 'OPT', name: 'A' }, { id: '3', role: 'CCB', name: 'B' }] },
+      { date: '2025-03-12', flight: 'TP3', dep: 'AAA', dep_t: '08:00', crew: [] }] };
+  const real = { owner: '1', range: { from: '2025-03-01', to: '2025-03-31' },
+    acts: [{ start: '2025-03-10T08:00', end: '2025-03-10T18:00', code: '1ZZZ1P', category: 'Serviço de voo', info: 500 }, { start: '2025-03-12T08:00', end: '2025-03-12T18:00', code: 'DFD', category: 'Folga', info: 100 }],
+    legs: [{ date: '2025-03-10', flight: 'TP1', dep: 'AAA', dep_t: '08:10', crew: [{ id: '4', role: 'OPT', name: 'C' }] }] };
+  const mr = P.mergeRoster(P.mergeRoster({ owner: null, acts: [], legs: [] }, old), real, '2025-04-15');
+  assert.deepEqual(mr.legs.map((l) => l.crew.map((c) => c.name).join()), ['C'], 'tripulação actualizada, voo cancelado removido');
+  assert.deepEqual(mr.acts.map((a) => a.code), ['1ZZZ1P', 'DFD']);
+  assert.equal(P.parseICS('BEGIN:VCALENDAR\nX-WR-CALNAME: Escala TAP 01-03-2025 a 31-03-2025\nEND:VCALENDAR').range.to, '2025-03-31');
+}
+
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais
 console.log('ok — todos os testes passaram');

@@ -22,7 +22,7 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 
 1. Abre a app no telemóvel. No iPhone usa *Partilhar › Adicionar ao ecrã principal*; no Android, *Instalar app*. Assim abre como uma aplicação normal.
 2. **Mais › Importar ficheiros › Escolher ficheiros** e escolhe a **Caderneta** do PortalDOV, em XLS ou PDF. Podes escolher vários ficheiros de uma vez (por exemplo, um PDF com os anos antigos e um XLS com o ano actual).
-3. Outra vez **Escolher ficheiros**, agora com os ficheiros **iCal** da escala, tanto os meses voados como os que estão por voar. Se as exportações se sobrepuserem não há problema, porque os repetidos são eliminados.
+3. Outra vez **Escolher ficheiros**, agora com os ficheiros **iCal** da escala, tanto os meses voados como os que estão por voar. Se as exportações se sobrepuserem não há problema, porque os repetidos são eliminados. Nos dias do período de cada iCal, **a última importação substitui a anterior**: quando importares o realizado de um mês que antes tinhas importado como planeado, a tripulação, as horas, as trocas e os cancelamentos ficam actualizados.
 4. **Mais › Definições**: nome, n.º da licença, n.º da caderneta digital, **qualificação de instrução** (Automático, sem TRI/TRE, TRI ou TRE) e **"Sou qualificado no Funchal"**.
 5. **Mais › Caderneta ANAC › Carregar template**: escolhe o `.xltx` da caderneta electrónica (só uma vez por dispositivo; também pode ir dentro da cópia de segurança).
 6. **Mais › Cópia de segurança › Exportar cópia** e guarda o `.json` num sítio teu (iCloud, Google Drive, email para ti próprio).
@@ -30,7 +30,7 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 ### Todos os meses
 
 1. Exporta do PortalDOV a **Caderneta** (XLS ou PDF) do mês que acabou (ou de um período maior, porque os voos repetidos não se duplicam).
-2. Exporta o **iCal** da escala com o mês seguinte já publicado. Para datas futuras, vale sempre a escala mais recente.
+2. Exporta o **iCal** do mês que acabou (o realizado, que actualiza a tripulação e as alterações) e o do mês seguinte já publicado (o planeado). Vale sempre o iCal importado por último, por isso importa-os pela ordem em que os exportaste e não voltes a importar um iCal antigo depois de um mais recente do mesmo mês.
 3. Importa os dois em **Mais › Importar ficheiros**.
 4. Revê em **Voos** os voos novos: observações, tags (LVO, GO AROUND, MAYDAY…) e os ✓ "em folga", "em férias" ou "a pedido".
 5. **Exporta uma cópia de segurança** (*Exportar cópia*).
