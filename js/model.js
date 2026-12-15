@@ -250,6 +250,76 @@ function countTags(list) {
 }
 
 /** Recência FCL.060: 3 descolagens e 3 aterragens nos últimos 90 dias. */
+// ---------- horas de serviço (duty) ----------
+// iCal: início/fim de cada actividade = C/I e C/O (horas de Lisboa). Num serviço de vários dias (estadias) só há o C/I do
+// primeiro dia e o C/O do último: os dias do meio são estimados pelos voos (C/I 1 h antes da 1.ª partida, C/O 30 min
+// depois da última chegada, 0 se a última perna for posicionamento).
+const DUTY_CATS = new Set(['Serviço de voo', 'Simulador', 'Formação', 'Reunião de instrutores', 'Posicionamento']);
+const HOME_TZ = 'Europe/Lisbon';
+const REPORT = 60, RELEASE = 30, REST_GAP = 8 * 60;
+const lisUTC = (iso) => localToUTC(iso.slice(0, 10), iso.slice(11, 16), HOME_TZ);
+export const lisLocal = (ms) => { // "YYYY-MM-DDTHH:MM" em Lisboa
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+};
+let dutyCache = null;
+export function duties() {
+  const d = derived(); if (dutyCache && dutyCache.src === d) return dutyCache.list;
+  const R = ref(); const out = [];
+  const push = (a, s, e, est) => { const m = Math.round((e - s) / 6e4); if (m > 0 && m < 20 * 60) { const st = lisLocal(s); out.push({ date: st.slice(0, 10), start: st, end: lisLocal(e), mins: m, est, code: a.code, category: a.category, done: st.slice(0, 10) <= R }); } };
+  for (const a of d.acts) {
+    if (!DUTY_CATS.has(a.category)) continue;
+    const s0 = lisUTC(a.start), e0 = lisUTC(a.end);
+    const legs = a.flights.length ? S.roster.legs.filter((l) => a.flights.includes(l.flight) && l.date >= a.date && l.date <= a.end.slice(0, 10) && l.dep_t && l.arr_t)
+      .map((l) => { const dep = localToUTC(l.date, l.dep_t, tzOf(l.dep)); let arr = localToUTC(l.date, l.arr_t, tzOf(l.arr)); let n = 0; while (arr <= dep && n++ < 2) arr += 864e5; return { ...l, depU: dep, arrU: arr }; })
+      .sort((x, y) => x.depU - y.depU) : [];
+    if (!legs.length) { if (e0 - s0 < 18 * 36e5) push(a, s0, e0, false); continue; }
+    const groups = [[legs[0]]];
+    for (const l of legs.slice(1)) { const g = groups[groups.length - 1]; if ((l.depU - g[g.length - 1].arrU) / 6e4 >= REST_GAP) groups.push([l]); else g.push(l); }
+    groups.forEach((g, i) => {
+      const last = g[g.length - 1];
+      const s = i === 0 ? Math.min(s0, g[0].depU) : g[0].depU - REPORT * 6e4;
+      const e = i === groups.length - 1 ? Math.max(e0, last.arrU) : last.arrU + (last.self_dhc ? 0 : RELEASE) * 6e4;
+      push(a, s, e, groups.length > 1 && (i > 0 || i < groups.length - 1));
+    });
+  }
+  out.sort((x, y) => x.start.localeCompare(y.start));
+  dutyCache = { src: d, list: out };
+  return out;
+}
+/** Duty num período (feito) ou no planeado. */
+export function dutySummary(p) {
+  const L = duties().filter((x) => (p.planned ? !x.done : x.done && inP(x.date, p)));
+  const max = L.reduce((b, x) => (!b || x.mins > b.mins ? x : b), null);
+  const tot = L.reduce((t, x) => t + x.mins, 0);
+  return { n: L.length, mins: tot, est: L.filter((x) => x.est).length, avg: L.length ? Math.round(tot / L.length) : 0, max, days: new Set(L.map((x) => x.date)).size };
+}
+/** Duty por mês: [{ym, n, mins, max, est, planned}] do mais recente para o mais antigo. */
+export function dutyMonths() {
+  const m = new Map();
+  for (const x of duties()) {
+    const k = x.date.slice(0, 7); const o = m.get(k) || { ym: k, n: 0, mins: 0, max: 0, est: 0, planned: 0, list: [] };
+    o.n++; o.mins += x.mins; o.max = Math.max(o.max, x.mins); if (x.est) o.est++; if (!x.done) o.planned++; o.list.push(x); m.set(k, o);
+  }
+  return [...m.values()].sort((a, b) => b.ym.localeCompare(a.ym));
+}
+/** Limites de tempo (EASA ORO.FTL.210) à data de referência: duty 7/14/28 dias, block 28 dias / ano civil / 12 meses. */
+export function ftlNow() {
+  const R = ref(); const D = duties().filter((x) => x.done);
+  const dsum = (n) => D.filter((x) => x.date > addDays(R, -n)).reduce((t, x) => t + x.mins, 0);
+  const F = derived().items.filter((i) => (i.kind === 'FLT' || i.kind === 'ESC') && i.date <= R);
+  const bt = (i) => (i.kind === 'ESC' ? i.sched || 0 : i.total || 0);
+  const bsum = (from) => F.filter((i) => i.date > from).reduce((t, i) => t + bt(i), 0);
+  const escIn = (from) => F.some((i) => i.kind === 'ESC' && i.date > from);
+  return [
+    { label: 'Duty · 7 dias', mins: dsum(7), limit: 60 * 60 }, { label: 'Duty · 14 dias', mins: dsum(14), limit: 110 * 60 }, { label: 'Duty · 28 dias', mins: dsum(28), limit: 190 * 60 },
+    { label: 'Block · 28 dias', mins: bsum(addDays(R, -28)), limit: 100 * 60, est: escIn(addDays(R, -28)) },
+    { label: `Block · ${R.slice(0, 4)}`, mins: bsum(`${+R.slice(0, 4) - 1}-12-31`), limit: 900 * 60, est: escIn(`${+R.slice(0, 4) - 1}-12-31`) },
+    { label: 'Block · 12 meses', mins: bsum(addMonths(R, -12)), limit: 1000 * 60, est: escIn(addMonths(R, -12)) },
+  ];
+}
+
 export function recency90() {
   const R = ref(), from = addDays(R, -90);
   const all = derived().items.filter((i) => (i.kind === 'FLT' || i.kind === 'ESC') && i.date <= R);

@@ -195,3 +195,8 @@ body.embedded .toast { bottom: 20px; }
   main { max-width: 1000px; }
 }
 @media (min-width: 900px) { body.embedded main { max-width: none; } }
+details.card > summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::before { content: '›'; display: inline-block; transition: transform .15s; color: var(--muted, #888); }
+details.card[open] > summary::before { transform: rotate(90deg); }
+details.card .list { margin-top: 8px; }

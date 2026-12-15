@@ -81,6 +81,8 @@ function viewResumo() {
     <span>Assistências (activadas)</span><span>${as.standby} (${as.standbyAct})</span><span>Simulador</span><span>${as.sim}</span><span>Formação${M.isInstructor() ? ' / RIF' : ''}</span><span>${as.training}</span>
     <span>Exames médicos / medicina no trabalho</span><span>${as.medical}</span>${as.parental ? `<span>Licença parental</span><span>${as.parental}</span>` : ''}${as.absence ? `<span>Faltas</span><span>${as.absence}</span>` : ''}</div>
     <p class="note">Fonte: escalas importadas (dias com cada actividade).</p>`); })()}
+  ${dutyCard(p)}
+  ${ftlCard()}
   ${card('Voo mais longo e mais curto', `<div class="kv" style="grid-template-columns:auto 1fr"><span>Mais longo</span><span>${fl(st.longest)}</span><span>Mais curto</span><span>${fl(st.shortest)}</span></div>`)}
   ${card(`Aeroportos <span class="muted small">${st.ops.size}</span>`, ap.length ? expandable('ap', ap, 10) : '<p class="muted">Sem voos neste período.</p>')}
   ${card(`Aviões <span class="muted small">${st.regs.size} matrículas</span>`, (regs.length ? expandable('regs', regs, 8) : '<p class="muted">—</p>') + (models.length ? `<h3>Modelos</h3><ul class="list">${models.join('')}</ul>` : ''))}
@@ -89,6 +91,19 @@ function viewResumo() {
     <table class="t" style="margin-top:10px"><tr><th>Formação</th><th>Dias</th><th>Horas</th></tr>${tr.map((x) => `<tr><td>${x.label}</td><td>${x.n}</td><td>${hm(x.mins)}</td></tr>`).join('')}</table>`)}
   ${card('Com quem mais voei', crewHTML + '<p class="note">Fonte: escala iCal. Posicionamentos (DHC) não contam.</p>')}
   ${card('Últimas vezes', `<table class="t"><tr><th></th><th>Última</th><th>Ano</th><th>Total</th></tr>${lt.map((x) => `<tr><td>${x.label}${x.detail ? `<br><small class="muted">${esc(x.detail)}</small>` : ''}</td><td>${x.date ? dm(x.date) : '—'}</td><td>${x.year}</td><td>${x.all}</td></tr>`).join('')}</table>`)}`;
+}
+
+function dutyCard(p) {
+  const d = M.dutySummary(p);
+  if (!d.n) return card('Horas de serviço (duty)', '<p class="muted small">Sem serviços neste período (precisa da escala em iCal).</p>');
+  return card(`Horas de serviço (duty)${p.planned ? ' planeadas' : ''}`, `<div class="kpis">${kpi(hm(d.mins), 'duty total')}${kpi(d.n, 'serviços')}${kpi(hm(d.avg), 'média por serviço')}${kpi(d.max ? hm(d.max.mins) : '—', 'maior duty' + (d.max ? ` <small>${dmy(d.max.date)}</small>` : ''))}</div>
+    <p class="note">Do C/I ao C/O, pela escala iCal (voo, simulador, formação, RIF, posicionamentos).${d.est ? ` ${d.est} serviço(s) de vários dias com estadia têm os dias estimados (C/I 1 h antes da 1.ª partida, C/O 30 min depois da última chegada).` : ''} <a href="#escala" data-act="esc" data-id="duty">Por dia e por mês ›</a></p>`);
+}
+function ftlCard() {
+  const L = M.ftlNow();
+  if (!M.duties().length && !L[3].mins) return '';
+  return card(`Limites de tempo <span class="muted small">a ${dmy(M.ref())}</span>`, `<table class="t"><tr><th></th><th>Feito</th><th>Limite</th><th>%</th></tr>${L.map((x) => { const pc = Math.round(100 * x.mins / x.limit); return `<tr><td>${x.label}</td><td>${x.est ? '~' : ''}${hm(x.mins)}</td><td>${hm(x.limit)}</td><td class="${pc >= 90 ? 'bad' : ''}">${pc}%</td></tr>`; }).join('')}</table>
+    <p class="note">Limites EASA ORO.FTL.210 (o Acordo de Empresa pode ser mais restritivo). Duty pela escala iCal; block pela caderneta${L.some((x) => x.est) ? ' (~ inclui voos só da escala, com a duração planeada)' : ''}.</p>`);
 }
 
 function viewPlaneado(p, st) {
@@ -104,6 +119,7 @@ function viewPlaneado(p, st) {
     <div class="kv" style="margin-top:12px"><span>Dias de férias</span><span>${ps.leave}</span><span>Folgas</span><span>${ps.off}</span><span>Assistências</span><span>${ps.standby}</span>
     <span>Simulador</span><span>${ps.sim}</span><span>Formação / RIF</span><span>${ps.training}</span><span>Exames médicos / medicina no trabalho</span><span>${ps.medical}</span>${ps.parental ? `<span>Licença parental</span><span>${ps.parental}</span>` : ''}</div>
     <p class="note">* Estimadas a partir da escala (horas planeadas, convertidas dos fusos locais). O planeado nunca entra nas outras estatísticas nem na caderneta ANAC; quando a data passa, conta como feito.</p>`)}
+  ${dutyCard(p)}
   ${card('Voo mais longo e mais curto (planeado)', `<div class="kv" style="grid-template-columns:auto 1fr"><span>Mais longo</span><span>${st.longest ? `<b>${hm(st.longest.total)}</b> <span class="muted">${st.longest.dep}–${st.longest.arr} · ${dmy(st.longest.date)}</span>` : '—'}</span><span>Mais curto</span><span>${st.shortest ? `<b>${hm(st.shortest.total)}</b> <span class="muted">${st.shortest.dep}–${st.shortest.arr} · ${dmy(st.shortest.date)}</span>` : '—'}</span></div>`)}
   ${card(`Destinos planeados <span class="muted small">${st.ops.size}</span>`, ap.length ? expandable('apP', ap, 10) : '<p class="muted">Sem voos planeados nas escalas importadas.</p>')}
   ${card('Simulador e formação planeados', `<table class="t"><tr><th>Simulador</th><th>Sessões</th><th>Horas</th></tr>${sim.map((s) => `<tr><td>${s.role}</td><td>${s.n}</td><td>${hm(s.mins)}</td></tr>`).join('')}</table>
@@ -276,12 +292,12 @@ async function viewMapa() {
 }
 
 // ------------------------------------------------------------------ ESCALA
-const ESC_TABS = [['ferias', 'Férias'], ['assist', 'Assistências'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['plan', 'Planeado'], ['fer', 'Feriados']];
+const ESC_TABS = [['ferias', 'Férias'], ['assist', 'Assistências'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['duty', 'Duty'], ['plan', 'Planeado'], ['fer', 'Feriados']];
 function viewEscala() {
   if (!M.hasData()) return emptyState();
   const tabs = `<div class="seg" style="padding-top:8px">${ESC_TABS.map(([k, l]) => `<button class="chip ${UI.esc === k ? 'on' : ''}" data-act="esc" data-id="${k}">${l}</button>`).join('')}</div>`;
   const noRoster = !S.roster.acts.length ? '<div class="banner"><span>Ainda não importou nenhuma escala (iCal ou XLS do PortalDOV).</span><button class="btn" data-act="import">Importar</button></div>' : '';
-  const f = { ferias: escFerias, assist: escAssist, sim: escSim, med: escMed, form: escForm, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
+  const f = { ferias: escFerias, assist: escAssist, sim: escSim, med: escMed, form: escForm, duty: escDuty, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
   return banner() + tabs + noRoster + f();
 }
 function yearSel(cur) {
@@ -296,6 +312,17 @@ function escFerias() {
     + card('Histórico', L.blocks.length ? expandable('lv', L.blocks.map((b) => `<li class="row"><span></span><span><b>${dmy(b.from)}${b.to !== b.from ? ' – ' + dmy(b.to) : ''}</b> <small>${esc(b.code)}${b.planned ? ' · planeado' : ''}</small></span><span class="v">${plural(b.days, 'dia', 'dias')}</span></li>`), 12) : '<p class="muted">Sem férias nas escalas importadas.</p>')
     + (() => { const ab = M.absences(UI.year); return ab.some((x) => x.all || x.planned) ? card(`Licença parental e faltas ${L.year}`, `<table class="t"><tr><th></th><th>Este ano</th><th>Planeado</th><th>Sempre</th><th>Último</th></tr>${ab.map((x) => `<tr><td>${x.cat}</td><td>${x.year}</td><td>${x.planned}</td><td>${x.all}</td><td>${x.last ? dm(x.last) : '—'}</td></tr>`).join('')}</table><p class="note">Licença parental = SLEV; falta = FALF (dias na escala).</p>`) : ''; })()
         + (L.years.length ? card('Por ano', `<table class="t"><tr><th>Ano</th><th>Gozados</th><th>Planeados</th></tr>${L.years.map((y) => `<tr><td>${y.year}</td><td>${y.done}</td><td>${y.planned}</td></tr>`).join('')}</table>`) : '');
+}
+function escDuty() {
+  const ms = M.dutyMonths();
+  if (!ms.length) return card('Duty', '<p class="muted">Importe a escala em iCal para calcular as horas de serviço.</p>');
+  const mon = (ym) => new Date(ym + '-15T12:00:00Z').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+  const t = (iso) => iso.slice(11, 16);
+  const R = M.ref().slice(0, 7);
+  return card('Duty por mês', `<table class="t"><tr><th>Mês</th><th>Serviços</th><th>Duty</th><th>Maior</th></tr>${ms.map((m) => `<tr><td>${mon(m.ym)}${m.planned === m.n ? ' <small class="muted">planeado</small>' : m.planned ? ' <small class="muted">em parte planeado</small>' : ''}</td><td>${m.n}</td><td>${m.est ? '~' : ''}${hm(m.mins)}</td><td>${hm(m.max)}</td></tr>`).join('')}</table>
+    <p class="note">Horas de Lisboa, do C/I ao C/O. ~ = inclui dias de estadia estimados.</p>`)
+    + ms.map((m) => `<details class="card" ${m.ym === R ? 'open' : ''}><summary><b>${mon(m.ym)}</b> <span class="muted small">${m.n} serviços · ${m.est ? '~' : ''}${hm(m.mins)}</span></summary>
+      <ul class="list">${m.list.map((x) => `<li class="row"><span class="n">${wd(x.date)}</span><span><b>${dm(x.date)}</b> ${esc(x.code)} <small>${esc(x.category)} · ${t(x.start)}–${x.end.slice(0, 10) !== x.date ? dm(x.end.slice(0, 10)) + ' ' : ''}${t(x.end)}${x.est ? ' · estimado' : ''}${x.done ? '' : ' · planeado'}</small></span><span class="v">${x.est ? '~' : ''}${hm(x.mins)}</span></li>`).join('')}</ul></details>`).join('');
 }
 function escAssist() {
   const s = M.standbys(UI.year);
@@ -398,7 +425,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.6.1';
+const VERSION = '1.7.0';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -415,10 +442,13 @@ async function exportStats() {
   row('Voos em feriado', (s) => s.holidays.length);
   const esca = [['Data', 'Início', 'Fim', 'Código', 'Categoria', 'Voos', 'Assistência activada por', 'Horas (eventos)', 'Estado']];
   for (const a of acts) esca.push([a.date, a.start.replace('T', ' '), a.end.replace('T', ' '), a.code, a.category, a.flights.join(' '), a.activated || '', hm(a.mins), a.done ? 'Feito' : 'Planeado']);
+  const dut = [['Data', 'Código', 'Categoria', 'C/I (Lisboa)', 'C/O (Lisboa)', 'Duty', 'Estimado', 'Estado']];
+  for (const x of M.duties()) dut.push([x.date, x.code, x.category, x.start.replace('T', ' '), x.end.replace('T', ' '), hm(x.mins), x.est ? 'sim' : '', x.done ? 'Feito' : 'Planeado']);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(stats), 'Estatísticas');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(voos), 'Voos');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(esca), 'Escala');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dut), 'Duty');
   const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
   await IO.shareOrDownload(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `caderneta-estatisticas-${M.todayISO()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
@@ -495,7 +525,7 @@ document.addEventListener('click', async (ev) => {
   switch (a) {
     case 'period': UI.period = id; saveUI(); rerender(); break;
     case 'expand': UI['x_' + id] = !UI['x_' + id]; saveUI(); rerender(); break;
-    case 'esc': UI.esc = id; saveUI(); rerender(); break;
+    case 'esc': UI.esc = id; saveUI(); if (location.hash !== '#escala') location.hash = '#escala'; else rerender(); break;
     case 'vf': UI.vf = id; UI.vlim = 150; saveUI(); rerender(); break;
     case 'vmore': UI.vlim = (UI.vlim || 150) + 300; rerender(); break;
     case 'open': openFlight(t.dataset.key); break;

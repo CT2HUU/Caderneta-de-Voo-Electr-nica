@@ -91,6 +91,10 @@ O cartão **Escala no período** conta, para o período escolhido, os serviços 
 - **Recência (90 dias)**: a regra FCL.060(b) e até quando tens as 3 aterragens válidas.
 - **Funchal**: descolagens e aterragens em FNC nos últimos 6 meses. Só aparece se activares *"Sou qualificado no Funchal"* nas Definições.
 
+**Horas de serviço (duty)**: duty total do período, n.º de serviços, média e maior duty. Conta do C/I ao C/O, pela escala iCal: voo, simulador, formação, RIF e posicionamentos. Nos serviços de um só dia, o iCal dá o C/I e o C/O exactos. Nos serviços de vários dias com estadia (longo curso), só há o C/I do primeiro dia e o C/O do último, por isso os dias são separados pelos voos e estimados (C/I 1 h antes da primeira partida, C/O 30 min depois da última chegada, 0 se a última perna for posicionamento). Esses aparecem com **~**. Os créditos (DTYCRD/BLKCRD) não entram.
+
+**Limites de tempo**: duty nos últimos 7, 14 e 28 dias e block nos últimos 28 dias, no ano civil e em 12 meses, comparados com os limites EASA ORO.FTL.210 (60 h, 110 h, 190 h; 100 h, 900 h, 1000 h). O Acordo de Empresa pode ser mais restritivo.
+
 ![Aeroportos e aviões](img/03-aeroportos-avioes.png)
 
 O voo mais longo e o mais curto, o ranking de todos os aeroportos (partidas + chegadas), os aviões (tipo e matrícula) com o n.º de voos e a última vez, e com quem voaste mais.
@@ -141,9 +145,11 @@ As rotas voadas desenhadas em arco, com a espessura proporcional ao n.º de voos
 
 **Médicos**: exames aeromédicos (UCSO) e medicina no trabalho (MDTO), com a data do último.
 
+**Duty**: horas de serviço por mês (n.º de serviços, total e maior duty) e, ao abrir cada mês, a lista dia a dia com o código, C/I–C/O (hora de Lisboa) e a duração. Estimado e planeado aparecem marcados. A folha *Duty* também vai no Excel de *Exportar estatísticas*.
+
 ![Escala planeada](img/13-escala-planeado.png)
 
-**Planeado**: a lista do que está escalado no futuro. Os separadores da Escala são Férias, Assistências, Simulador, Médicos, Formação, Planeado e Feriados. Também há os separadores **Formação** (eLearning, Ground e RIF, em horas) e **Feriados** (feriados nacionais calculados automaticamente).
+**Planeado**: a lista do que está escalado no futuro. Os separadores da Escala são Férias, Assistências, Simulador, Médicos, Formação, Duty, Planeado e Feriados. Também há os separadores **Formação** (eLearning, Ground e RIF, em horas) e **Feriados** (feriados nacionais calculados automaticamente).
 
 ### Mais
 
