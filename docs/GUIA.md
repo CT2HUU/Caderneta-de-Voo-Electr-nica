@@ -36,6 +36,10 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 5. **Exporta uma cópia de segurança** (*Exportar cópia*).
 6. Quando precisares de enviar à ANAC: **Mais › Caderneta ANAC › Gerar Excel ANAC** e/ou **PDF**, e assina com a Chave Móvel Digital, como dizem as instruções da caderneta electrónica.
 
+### Voos fora do PortalDOV
+
+Voos de recreio, de aeroclube ou outros que não estejam no PortalDOV lançam-se à mão em *Voos › + Voo* (ver abaixo). Exporta a cópia de segurança depois, porque estes voos só existem na app.
+
 ### Usar em dois dispositivos (telemóvel e PC)
 
 A app não sincroniza sozinha, porque nada passa por servidores. Para manter os dois iguais:
@@ -90,6 +94,10 @@ A lista de voos e sessões de simulador, com pesquisa e os mesmos filtros de per
 ![Editar voo](img/07-voo-editar.png)
 
 Toca num voo para escrever **observações**, pôr **tags** (LVO, GO AROUND, MAYDAY, PANPAN, AVARIA… e as tuas, que acrescentas nas Definições) e marcar **em folga / em férias / a pedido das escalas**. Também dá para criar um voo à mão.
+
+![Lançar voo à mão](img/20-voo-manual.png)
+
+**Lançar voo à mão** (*Voos › + Voo* ou *Mais › Lançar voo à mão*): para voos que não estão no PortalDOV, por exemplo voos de recreio nas folgas. Tem todos os campos da caderneta ANAC: aeroportos em IATA ou ICAO (LPCS, LPEV…), modelo e matrícula livres, operação multipiloto ou monopiloto (SE/ME), tempos, descolagens e aterragens, comandante e observações. Se deixares o tempo total vazio, é calculado pelas horas. Depois de guardar podes juntar tags e ✓, e mais tarde **Editar dados do voo** ou **Apagar**. Estes voos entram na caderneta ANAC e nas estatísticas, e as importações do PortalDOV nunca os substituem.
 
 ### Mapa
 

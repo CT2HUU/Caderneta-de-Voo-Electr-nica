@@ -142,6 +142,7 @@ export function mergeLogbook(base, imp) {
   const same = (r) => { if (r.kind !== 'FLT') return null; for (const [k, b] of m) if (b.kind === 'FLT' && b.date === r.date && b.dep === r.dep && b.arr === r.arr && Math.abs(tm(b.dep_t) - tm(r.dep_t)) <= 30) return k; return null; };
   for (const r of imp.records) {
     const k = m.has(recordKey(r)) ? recordKey(r) : same(r) || recordKey(r);
+    if (m.get(k)?.src === 'manual' && r.src !== 'manual') continue; // voos lançados à mão nunca são substituídos por importações
     if (!m.has(k)) m.set(k, r); else if (filled(r) >= filled(m.get(k))) { m.delete(k); m.set(recordKey(r), r); }
   }
   const records = [...m.values()].sort((a, b) => (a.date + (a.dep_t || '')).localeCompare(b.date + (b.dep_t || '')));

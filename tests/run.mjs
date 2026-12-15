@@ -93,5 +93,12 @@ assert.equal(m5.records.length, 2, 'mesma rota mais tarde no dia é outro voo');
   assert.equal(P.parseICS('BEGIN:VCALENDAR\nX-WR-CALNAME: Escala TAP 01-03-2025 a 31-03-2025\nEND:VCALENDAR').range.to, '2025-03-31');
 }
 
+// voo lançado à mão não é substituído por uma importação
+{
+  const man = { ...f0, src: 'manual', dov_obs: 'à mão' };
+  const mm2 = P.mergeLogbook({ pre: null, records: [man] }, { pre: null, records: [{ ...f0, dep_t: '10:05', dov_obs: 'importado com mais campos', instr: 5 }] });
+  assert.equal(mm2.records.length, 1); assert.equal(mm2.records[0].src, 'manual');
+}
+
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais
 console.log('ok — todos os testes passaram');

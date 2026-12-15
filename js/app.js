@@ -146,7 +146,7 @@ function viewVoos() {
   const list = base.filter((i) => !q || [i.dep, i.arr, i.reg, i.model, i.fstdType, i.obs, i.remarks, i.flightNo, i.date, dmy(i.date), ...(i.tags || []), ...(i.pilots || []), ...(i.chiefs || [])].join(' ').toUpperCase().includes(q));
   if (!plan) list.reverse();
   const lim = UI.vlim || 150;
-  let html = `${banner()}<div class="search"><input type="search" id="q" placeholder="Procurar (aeroporto, matrícula, tag, nome…)" value="${esc(UI.q || '')}"><button class="btn" data-act="addflight" title="Juntar voo à mão">+</button></div>
+  let html = `${banner()}<div class="search"><input type="search" id="q" placeholder="Procurar (aeroporto, matrícula, tag, nome…)" value="${esc(UI.q || '')}"><button class="btn" data-act="addflight" title="Lançar voo à mão">+ Voo</button></div>
   <div class="seg">${[['plan', 'Planeado'], ['all', 'Todos'], ['flt', 'Voos'], ['fstd', 'Simulador'], ['tags', 'Com tags/obs.'], ['hol', 'Feriados'], ['flags', 'Folga/férias/pedido'], ['esc', 'Só escala']].map(([k, l]) => `<button class="chip ${UI.vf === k ? 'on' : ''}" data-act="vf" data-id="${k}">${l}</button>`).join('')}</div>`;
   let month = '';
   for (const i of list.slice(0, lim)) {
@@ -204,19 +204,26 @@ function openFlight(key) {
 
 function manualForm(rec) {
   const r = rec || { kind: 'FLT', date: M.todayISO(), dep: '', arr: '', dep_t: '', arr_t: '', type_code: '', reg: '', total: 0, night: 0, ifr: 0, pic: 0, cop: 0, dual: 0, instr: 0, mp: 0, se: 0, me: 0, ldg_d: 1, ldg_n: 0, to_d: 1, to_n: 0, pic_name: S.settings.name || '' };
+  const op = r.se ? 'se' : r.me ? 'me' : 'mp';
   const f = (id, label, v, type = 'text', extra = '') => `<label class="f">${label}<input id="m_${id}" type="${type}" value="${esc(v)}" ${extra}></label>`;
   const t = (id, label) => f(id, label, r[id] ? hm(r[id]) : '', 'text', 'inputmode="numeric" placeholder="h:mm"');
-  dlg.innerHTML = `<div class="dh"><h2>${rec ? 'Editar voo' : 'Juntar voo à mão'}</h2><button class="x" data-act="close">×</button></div><div class="db">
+  const recs = S.logbook.records.filter((x) => x.kind === 'FLT');
+  const dl = (id, vals) => `<datalist id="${id}">${[...new Set(vals.filter(Boolean))].sort().map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`;
+  dlg.innerHTML = `<div class="dh"><h2>${rec ? 'Editar voo' : 'Lançar voo à mão'}</h2><button class="x" data-act="close">×</button></div><div class="db">
+    <p class="note">Para voos que não estão no PortalDOV (por exemplo voos de recreio nas folgas). Entram na caderneta ANAC e nas estatísticas e as importações nunca os substituem.</p>
     <label class="f">Tipo<select id="m_kind"><option value="FLT" ${r.kind === 'FLT' ? 'selected' : ''}>Voo</option><option value="FSTD" ${r.kind === 'FSTD' ? 'selected' : ''}>Sessão de simulador (FSTD)</option></select></label>
     ${f('date', 'Data', r.date, 'date')}
-    <div id="m_flt" ${r.kind === 'FSTD' ? 'hidden' : ''}><div class="grid2">${f('dep', 'De (IATA)', r.dep, 'text', 'maxlength="4" autocapitalize="characters"')}${f('arr', 'Para (IATA)', r.arr, 'text', 'maxlength="4" autocapitalize="characters"')}
-    ${f('dep_t', 'Partida (UTC)', r.dep_t, 'time')}${f('arr_t', 'Chegada (UTC)', r.arr_t, 'time')}${f('type_code', 'Modelo', r.type_code)}${f('reg', 'Matrícula', r.reg, 'text', 'autocapitalize="characters"')}
-    ${t('total', 'Tempo total')}${t('mp', 'Multipiloto')}${t('night', 'Noite')}${t('ifr', 'IFR')}${t('pic', 'PIC')}${t('cop', 'Co-piloto')}${t('dual', 'Duplo comando')}${t('instr', 'Instrutor')}
-    ${f('to_d', 'Descolagens dia', r.to_d, 'number', 'min="0"')}${f('to_n', 'Descolagens noite', r.to_n, 'number', 'min="0"')}${f('ldg_d', 'Aterragens dia', r.ldg_d, 'number', 'min="0"')}${f('ldg_n', 'Aterragens noite', r.ldg_n, 'number', 'min="0"')}</div>
+    <div id="m_flt" ${r.kind === 'FSTD' ? 'hidden' : ''}><div class="grid2">${f('dep', 'De (IATA ou ICAO)', r.dep, 'text', 'maxlength="4" autocapitalize="characters"')}${f('arr', 'Para (IATA ou ICAO)', r.arr, 'text', 'maxlength="4" autocapitalize="characters"')}
+    ${f('dep_t', 'Descolagem/partida (UTC)', r.dep_t, 'time')}${f('arr_t', 'Aterragem/chegada (UTC)', r.arr_t, 'time')}
+    ${f('type_code', 'Modelo (ex.: C152, PA28, A320)', r.type_code, 'text', 'list="dl_type" autocapitalize="characters"')}${f('reg', 'Matrícula', r.reg, 'text', 'list="dl_reg" autocapitalize="characters"')}</div>
+    ${dl('dl_type', recs.map((x) => x.type_code))}${dl('dl_reg', recs.map((x) => x.reg))}
+    <label class="f">Operação<select id="m_op"><option value="mp" ${op === 'mp' ? 'selected' : ''}>Multipiloto</option><option value="se" ${op === 'se' ? 'selected' : ''}>Monopiloto, monomotor (SE)</option><option value="me" ${op === 'me' ? 'selected' : ''}>Monopiloto, multimotor (ME)</option></select></label>
+    <div class="grid2">${t('total', 'Tempo total (vazio = pelas horas)')}${t('night', 'Noite')}${t('ifr', 'IFR')}${t('pic', 'PIC (comandante)')}${t('cop', 'Copiloto')}${t('dual', 'Duplo comando')}${t('instr', 'Instrutor')}</div>
+    <div class="grid2">${f('to_d', 'Descolagens dia', r.to_d, 'number', 'min="0"')}${f('to_n', 'Descolagens noite', r.to_n, 'number', 'min="0"')}${f('ldg_d', 'Aterragens dia', r.ldg_d, 'number', 'min="0"')}${f('ldg_n', 'Aterragens noite', r.ldg_n, 'number', 'min="0"')}</div>
     ${f('pic_name', 'Nome do comandante', r.pic_name)}</div>
     <div id="m_sim" ${r.kind === 'FSTD' ? '' : 'hidden'}><div class="grid2">${f('fstd_type', 'Tipo FSTD', r.fstd_type || 'Simulador')}${t('fstd', 'Duração')}</div></div>
-    ${f('dov_obs', 'Observação (vai para a ANAC)', r.dov_obs || '')}
-    <p class="note">Multipiloto vazio = igual ao tempo total.</p></div>
+    ${f('dov_obs', 'Observações e averbamentos (vai para a ANAC)', r.dov_obs || '')}
+    <p class="note">PIC vazio num voo monopiloto = igual ao tempo total. As tags, notas pessoais e ✓ (folga, férias…) juntam-se depois de guardar.</p></div>
     <div class="df"><button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-act="savemanual">Guardar</button></div>`;
   dlg.showModal();
   $('#m_kind', dlg).onchange = (e) => { $('#m_flt', dlg).hidden = e.target.value === 'FSTD'; $('#m_sim', dlg).hidden = e.target.value !== 'FSTD'; };
@@ -228,15 +235,28 @@ function manualForm(rec) {
     let n;
     if (kind === 'FSTD') n = { kind, date, fstd_type: g('fstd_type'), fstd: mm('fstd'), dov_obs: g('dov_obs'), src: 'manual' };
     else {
-      n = { kind, date, dep: g('dep').toUpperCase(), arr: g('arr').toUpperCase(), dep_t: g('dep_t'), arr_t: g('arr_t'), type_code: g('type_code').toUpperCase(), reg: g('reg').toUpperCase(),
-        total: mm('total'), night: mm('night'), ifr: mm('ifr'), pic: mm('pic'), cop: mm('cop'), dual: mm('dual'), instr: mm('instr'), se: 0, me: 0, mp: mm('mp') || mm('total'),
+      const dep_t = g('dep_t'), arr_t = g('arr_t');
+      const tm = (x) => +x.slice(0, 2) * 60 + +x.slice(3, 5);
+      const total = mm('total') || (dep_t && arr_t ? (tm(arr_t) - tm(dep_t) + 1440) % 1440 : 0);
+      const o = g('op'); const single = o !== 'mp';
+      n = { kind, date, dep: g('dep').toUpperCase(), arr: g('arr').toUpperCase(), dep_t, arr_t, type_code: g('type_code').toUpperCase(), reg: g('reg').toUpperCase(),
+        total, night: mm('night'), ifr: mm('ifr'), pic: mm('pic') || (single && !mm('dual') ? total : 0), cop: mm('cop'), dual: mm('dual'), instr: mm('instr'),
+        se: o === 'se' ? total : 0, me: o === 'me' ? total : 0, mp: o === 'mp' ? total : 0,
         to_d: +g('to_d') || 0, to_n: +g('to_n') || 0, ldg_d: +g('ldg_d') || 0, ldg_n: +g('ldg_n') || 0, pic_name: g('pic_name'), dov_obs: g('dov_obs'), src: 'manual' };
-      if (!n.dep || !n.arr || !n.dep_t || !n.arr_t) return toast('Preencha origem, destino e horas');
+      if (!n.dep || !n.arr || !dep_t || !arr_t) return toast('Preencha origem, destino e horas');
+      if (!total) return toast('Falta o tempo total');
     }
     if (Object.values(n).some((v) => Number.isNaN(v))) return toast('Tempos no formato h:mm');
-    if (rec) S.logbook.records = S.logbook.records.filter((x) => x !== rec);
+    const nk = recordKey(n);
+    if (S.logbook.records.some((x) => x !== rec && recordKey(x) === nk)) return toast('Já existe um voo igual (mesma data, origem, hora e destino)');
+    if (rec) {
+      const ok = recordKey(rec);
+      if (ok !== nk && S.edits[ok]) { S.edits[nk] = { ...S.edits[ok], t: Date.now() }; delete S.edits[ok]; await M.save('edits'); }
+      S.logbook.records = S.logbook.records.filter((x) => x !== rec);
+    }
     S.logbook.records.push(n);
     await M.save('logbook'); dlg.close(); render(); toast('Voo guardado');
+    if (!rec) setTimeout(() => openFlight(nk), 200); // juntar tags e notas
   };
 }
 
@@ -337,6 +357,7 @@ async function viewMais() {
   ${card('Ajuda', `<p><a href="https://github.com/CT2HUU/Caderneta-de-Voo-Electr-nica/blob/claude/project-thread-iaxq80/docs/GUIA.md" target="_blank" rel="noopener">Guia de utilização e procedimento</a>: que ficheiros importar, o que fazer todos os meses e o que faz cada ecrã.</p>`)}
   ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS ou PDF), Escalas (iCal ou XLS), template da caderneta electrónica (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
     <button class="btn primary block" data-act="import">Escolher ficheiros</button>
+    <button class="btn block" data-act="addflight" style="margin-top:8px">Lançar voo à mão</button><p class="note">Para voos fora do PortalDOV (ex.: recreio nas folgas). Também em Voos › + Voo.</p>
     ${S.imports.length ? `<h3>Histórico de importações</h3>${expandable('imp', S.imports.map((x) => `<li class="row"><span></span><span>${esc(x.kind)} <small>${esc(x.file)} · ${dmy(x.from)}–${dmy(x.to)}</small></span><span class="v small">${dm(x.at.slice(0, 10))}</span></li>`), 5)}` : ''}`)}
   ${card('Caderneta ANAC (EASA FCL.050)', `<div class="kv"><span>Registos (voos + FSTD)</span><span>${tot.n}</span><span>Páginas</span><span>${tot.pages} de 50</span>
       <span>Total antes</span><span>${hm(tot.pre.total)}</span><span>Nesta caderneta</span><span>${hm(tot.now.total)}</span><span>Total</span><span>${hm(tot.fin.total)}</span></div>
@@ -376,7 +397,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();

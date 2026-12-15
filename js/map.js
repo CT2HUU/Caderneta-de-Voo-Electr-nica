@@ -4,8 +4,10 @@ export async function loadGeo() {
   if (!AP) [AP, LAND] = await Promise.all([fetch('data/airports.json').then((r) => r.json()), fetch('data/land.json').then((r) => r.json())]);
   return AP;
 }
-export const tzOf = (c) => (AP && AP[c] ? AP[c][5] : null);
-export const airport = (c) => (AP && AP[c] ? { la: AP[c][0], lo: AP[c][1], n: AP[c][2], c: AP[c][3], k: AP[c][4] } : null);
+// códigos IATA (3 letras) ou ICAO (4 letras: os da aviação geral sem IATA vêm de airportsdata, Europa)
+const rec = (c) => (!AP || !c ? null : AP[c] && c !== '_icao' ? AP[c] : AP[AP._icao?.[c]] || null);
+export const tzOf = (c) => rec(c)?.[5] || null;
+export const airport = (c) => { const r = rec(c); return r ? { la: r[0], lo: r[1], n: r[2], c: r[3], k: r[4] } : null; };
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (t, a = {}) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
