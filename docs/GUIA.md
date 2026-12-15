@@ -27,6 +27,24 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 5. **Mais › Caderneta ANAC › Carregar template**: escolhe o `.xltx` da caderneta electrónica (só uma vez por dispositivo; também pode ir dentro da cópia de segurança).
 6. **Mais › Cópia de segurança › Exportar cópia** e guarda o `.json` num sítio teu (iCloud, Google Drive, email para ti próprio).
 
+### iPhone e iPad: importar o iCal pelo menu Partilhar
+
+No iPhone, o Safari tenta abrir o `.ics` no Calendário e não deixa as apps web receberem ficheiros pelo menu Partilhar. A solução é um atalho que copia a escala e um botão **Colar** na app.
+
+**Criar o atalho (uma vez):**
+1. Abre a app **Atalhos** e toca em **+**.
+2. Dá-lhe o nome **Copiar para a Caderneta**.
+3. Toca no ícone ⓘ (ou no nome do atalho) e activa **Mostrar na Folha de Partilha**. Em *Tipos da Folha de Partilha* deixa só **Ficheiros**.
+4. Junta a acção **Obter texto de** e escolhe *Entrada de atalho*.
+5. Junta a acção **Copiar para a área de transferência**.
+6. Opcional: junta **Mostrar notificação** com o texto "Escala copiada. Abre a Caderneta e toca em Colar".
+
+**Usar:**
+1. No PortalDOV, exporta o iCal. Quando aparecer o ficheiro (ou a pré-visualização do Calendário), toca em **Partilhar** e escolhe **Copiar para a Caderneta**. Também funciona a partir da app Ficheiros.
+2. Abre a Caderneta, vai a *Mais › Importar ficheiros* e toca em **Colar escala (iCal) copiada**. Se o iPhone perguntar, toca em *Permitir colar*.
+
+Se o botão não conseguir ler a área de transferência, abre-se uma caixa: mantém o dedo, escolhe **Colar** e toca em *Importar*. O mesmo botão aceita uma cópia de segurança `.json` copiada.
+
 ### Todos os meses
 
 1. Exporta do PortalDOV a **Caderneta** (XLS ou PDF) do mês que acabou (ou de um período maior, porque os voos repetidos não se duplicam).

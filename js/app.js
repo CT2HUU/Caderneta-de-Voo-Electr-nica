@@ -357,6 +357,7 @@ async function viewMais() {
   ${card('Ajuda', `<p><a href="https://github.com/CT2HUU/Caderneta-de-Voo-Electr-nica/blob/claude/project-thread-iaxq80/docs/GUIA.md" target="_blank" rel="noopener">Guia de utilização e procedimento</a>: que ficheiros importar, o que fazer todos os meses e o que faz cada ecrã.</p>`)}
   ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS ou PDF), Escalas (iCal ou XLS), template da caderneta electrónica (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
     <button class="btn primary block" data-act="import">Escolher ficheiros</button>
+    <button class="btn block" data-act="paste" style="margin-top:8px">Colar escala (iCal) copiada</button><p class="note">No iPhone/iPad: partilhe o .ics com o atalho “Copiar para a Caderneta” (ver o guia) e toque aqui.</p>
     <button class="btn block" data-act="addflight" style="margin-top:8px">Lançar voo à mão</button><p class="note">Para voos fora do PortalDOV (ex.: recreio nas folgas). Também em Voos › + Voo.</p>
     ${S.imports.length ? `<h3>Histórico de importações</h3>${expandable('imp', S.imports.map((x) => `<li class="row"><span></span><span>${esc(x.kind)} <small>${esc(x.file)} · ${dmy(x.from)}–${dmy(x.to)}</small></span><span class="v small">${dm(x.at.slice(0, 10))}</span></li>`), 5)}` : ''}`)}
   ${card('Caderneta ANAC (EASA FCL.050)', `<div class="kv"><span>Registos (voos + FSTD)</span><span>${tot.n}</span><span>Páginas</span><span>${tot.pages} de 50</span>
@@ -397,7 +398,7 @@ async function viewMais() {
     <button class="btn danger block" data-act="wipe">Apagar todos os dados deste dispositivo</button>`)}
   <p class="pad muted small" style="text-align:center">Caderneta de Voo · versão ${VERSION}</p>`;
 }
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 
 async function exportStats() {
   const { items, acts } = M.derived(); const ps = M.periods();
@@ -455,6 +456,23 @@ async function handleFiles(files) {
   showResult('Importação', msgs);
   render();
 }
+// Importar a partir da área de transferência (o Safari do iOS não deixa as PWA receber ficheiros pelo menu Partilhar)
+async function pasteImport() {
+  let txt = '';
+  try { txt = await navigator.clipboard.readText(); } catch { /* sem permissão: colar à mão */ }
+  if (txt && txt.trim()) return importText(txt);
+  dlg.innerHTML = `<div class="dh"><h2>Colar escala</h2><button class="x" data-act="close">×</button></div><div class="db">
+    <p class="small">Toque na caixa, mantenha o dedo e escolha <b>Colar</b>.</p><textarea id="pastebox" rows="8" style="width:100%" placeholder="BEGIN:VCALENDAR…"></textarea></div>
+    <div class="df"><button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-act="pastego">Importar</button></div>`;
+  dlg.showModal();
+}
+function importText(txt) {
+  const t = (txt || '').trim();
+  if (!t) return showResult('Colar', ['✗ A área de transferência está vazia. Use primeiro o atalho “Copiar para a Caderneta”.']);
+  const name = t.startsWith('BEGIN:VCALENDAR') ? 'escala-colada.ics' : t.startsWith('{') ? 'copia-colada.json' : /^<(html|!doctype|table)/i.test(t) ? 'escala-colada.xls' : '';
+  if (!name) return showResult('Colar', ['✗ O texto colado não é uma escala iCal (devia começar por BEGIN:VCALENDAR) nem uma cópia de segurança.']);
+  return handleFiles([new File([t], name, { type: 'text/plain' })]);
+}
 function showResult(title, msgs) {
   dlg.innerHTML = `<div class="dh"><h2>${esc(title)}</h2><button class="x" data-act="close">×</button></div><div class="db">${msgs.map((m) => `<p class="small">${esc(m)}</p>`).join('')}</div><div class="df"><button class="btn primary" data-act="close">OK</button></div>`;
   dlg.showModal();
@@ -497,6 +515,8 @@ document.addEventListener('click', async (ev) => {
     }
     case 'savemanual': dlg._saveManual?.(); break;
     case 'import': $('#file').click(); break;
+    case 'paste': pasteImport(); break;
+    case 'pastego': { const v = $('#pastebox', dlg).value; dlg.close(); importText(v); break; }
     case 'restore': $('#file').click(); break;
     case 'restoremode': {
       if (id === 'replace' && !confirm('Substituir tudo o que está neste dispositivo pela cópia?')) break;
