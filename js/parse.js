@@ -144,6 +144,9 @@ export function mergeRoster(base, add, today = '') {
   // iCal: nos dias do período exportado, a importação mais recente substitui tudo o que havia
   // (planeado → realizado: tripulação, horas, trocas e cancelamentos)
   const inR = add.range ? (d) => d >= add.range.from && d <= add.range.to : null;
+  // o PDF do planeamento não traz tripulação nem matrícula: ficam as que já havia para a mesma perna
+  const lk0 = (l) => `${l.date}|${l.flight}|${l.dep}`; const oldLegs = new Map(base.legs.map((l) => [lk0(l), l]));
+  add = { ...add, legs: add.legs.map((l) => { const o = oldLegs.get(lk0(l)); return o && !l.crew.length && o.crew.length ? { ...l, crew: o.crew, reg: l.reg || o.reg, self_role: l.self_role || o.self_role } : l; }) };
   if (inR) {
     base = { ...base, acts: base.acts.filter((a) => !inR(a.start.slice(0, 10))), legs: base.legs.filter((l) => !inR(l.date)) };
   } else if (today) {

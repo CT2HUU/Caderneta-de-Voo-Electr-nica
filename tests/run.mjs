@@ -5,6 +5,7 @@ import * as P from '../js/parse.js';
 import * as PDF from '../js/pdfparse.js';
 import * as M from '../js/model.js';
 import * as FTL from '../js/ftl.js';
+import * as PLAN from '../js/planparse.js';
 
 const ics = fs.readFileSync(new URL('./fixtures/escala_sintetica.ics', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('./fixtures/escala_sintetica.html', import.meta.url), 'utf8');
@@ -189,6 +190,35 @@ assert.equal(M.typeGroup('C152'), 'C152');
   assert.equal(d.logbook.records.length, 1); assert.equal(d.logbook.records[0].dep, 'SVGO');
   assert.deepEqual(d.roster, { owner: null, acts: [], legs: [] });
   M.S.logbook = S0.lb; M.S.roster = S0.ro; M.S.settings = S0.st; M.invalidate();
+}
+
+// PDF do planeamento (Individual duty plan) — páginas sintéticas: [linha, posição, texto]
+{
+  const L = [[800, 30, 'Individual duty plan'], [800, 170, 'for'], [800, 200, '0000'], [790, 30, 'Period:'], [790, 100, '30Jan27 -'], [790, 170, '02Feb27'],
+    [700, 30, 'date'], [700, 430, 'date'],
+    [680, 30, 'Sat30'], [680, 90, 'DFD'], [680, 190, 'OPO'], [680, 220, '1000'], [680, 250, '1000'], [672, 300, '[DTYCRD 0:00]'],
+    [660, 30, 'Sun31'], [660, 80, 'C/I'], [660, 190, 'OPO'], [660, 220, '0500'],
+    [652, 90, 'TP'], [652, 110, '1701'], [652, 190, 'OPO'], [652, 220, '0600'], [652, 250, '0800'], [652, 285, 'FNC'], [652, 310, 'A3XX'],
+    [644, 90, 'TP'], [644, 110, '1702'], [644, 190, 'FNC'], [644, 220, '0845'], [644, 250, '1045'], [644, 285, 'OPO'], [644, 310, 'A3XX'],
+    [636, 80, 'C/O'], [636, 250, '1115'], [636, 285, 'OPO'], [636, 350, '[FT'], [636, 390, '04:00]'],
+    [680, 430, 'Mon01'], [680, 480, 'Briefing'], [680, 590, 'LIS'], [680, 620, '1130'], [672, 480, 'INST2TR2'],
+    [664, 490, '2O06TRN2S'], [664, 590, 'LIS'], [664, 620, '1230'], [664, 650, '1630'], [664, 710, 'A3XX'], [656, 480, 'Debriefing'], [656, 650, '1730'], [656, 690, 'LIS'],
+    [640, 430, 'Tue02'], [640, 490, 'DH/TP'], [640, 520, '1936'], [640, 590, 'LIS'], [640, 620, '2100'], [640, 650, '2200'], [640, 690, 'OPO'],
+    [600, 430, 'Flight time'], [590, 430, 'DFD'], [590, 500, 'Day OFF']];
+  const pages = [{ items: L.map(([y, x, str]) => ({ str, x, y, w: 10 })) }];
+  assert.ok(PLAN.looksLikePlanPDF(pages));
+  const r = PLAN.parsePlanPDF(pages, { toLocal: (iso) => iso });
+  assert.deepEqual(r.range, { from: '2027-01-30', to: '2027-02-02' });
+  assert.deepEqual(r.acts.map((a) => [a.start, a.end, a.category]), [
+    ['2027-01-30T00:00', '2027-01-31T00:00', 'Folga'], ['2027-01-31T05:00', '2027-01-31T11:15', 'Serviço de voo'],
+    ['2027-02-01T11:30', '2027-02-01T17:30', 'Simulador'], ['2027-02-02T21:00', '2027-02-02T22:00', 'Posicionamento']]);
+  assert.deepEqual(r.acts[1].flights, ['TP1701', 'TP1702']);
+  assert.equal(r.acts[2].events[0].code, '2O06TRN2S');
+  assert.equal(r.legs.length, 2);
+  // a tripulação do iCal mantém-se quando se importa o PDF do mesmo mês depois
+  const withCrew = { owner: '1', acts: [], legs: [{ ...r.legs[0], crew: [{ id: '2', role: 'OPT', name: 'X', dhc: false }], reg: 'CSABC' }] };
+  const m = P.mergeRoster(withCrew, r);
+  assert.equal(m.legs.find((l) => l.flight === 'TP1701').crew.length, 1);
 }
 
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais

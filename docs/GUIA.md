@@ -17,7 +17,7 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 | **Caderneta do PortalDOV (XLS ou PDF)** | PortalDOV › Caderneta › exportar Excel ou PDF | É a **fonte principal**: horas de bloco reais em UTC, aterragens de dia/noite, função (PIC/co-piloto/instrutor), sessões de simulador (FSTD) e os Pré-Totais. É só isto que vai para a caderneta da ANAC. | **Sim** |
 | **Escala em iCal (.ics)** | Escala › exportar calendário | Complemento: tripulação por perna, folgas, férias, assistências, simulador, RIF, posicionamentos (DHC), voos reforçados e **tudo o que está planeado**. | Recomendado |
 | Escala em XLS | Escala › exportar Excel | Alternativa ao iCal, mas não traz a tripulação. | Não |
-| PDF da escala | — | **Não é preciso** (a app não o lê; usa o iCal). | Não |
+| PDF do Planeamento | Planeamento › PDF ("Individual duty plan") | Alternativa ao iCal para um mês: actividades, voos, Sign-on e Sign-off de cada dia, simulador e formação. **Não traz a tripulação nem a matrícula**: se importares depois o iCal do mesmo mês, ficam as do iCal (e se importares o PDF depois do iCal, a tripulação mantém-se). | Opcional |
 | Template da caderneta electrónica (.xltx) | O ficheiro "Logbook FCL50 Template" | Só para gerar o Excel/PDF para a ANAC. Carrega-se uma vez e fica no dispositivo. | Para a ANAC |
 
 ### Primeira vez

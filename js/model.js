@@ -353,7 +353,10 @@ export function duties() {
       const last = g[g.length - 1];
       const s = i === 0 ? Math.min(s0, g[0].depU) : g[0].depU - REPORT * 6e4;
       const e = i === groups.length - 1 ? Math.max(e0, last.arrU) : last.arrU + (last.self_dhc ? 0 : RELEASE) * 6e4;
-      push(a, s, e, groups.length > 1 && (i > 0 || i < groups.length - 1), g);
+      // o PDF do planeamento traz o C/I e o C/O de cada dia da rotação: usam-se em vez da estimativa
+      const part = (a.parts || []).map((x) => ({ s: lisUTC(x.start), e: lisUTC(x.end) })).find((x) => x.s <= g[0].depU && x.e >= last.arrU);
+      if (part) push(a, part.s, part.e, false, g);
+      else push(a, s, e, groups.length > 1 && (i > 0 || i < groups.length - 1), g);
     });
   }
   raw.sort((x, y) => x.s - y.s);

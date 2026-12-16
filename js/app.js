@@ -167,7 +167,7 @@ function banner() {
 
 function emptyState() {
   return `<section class="card empty"><h2>Bem-vindo à caderneta</h2>
-  <p>Importe a <b>Caderneta de Voo</b> (XLS ou PDF) e as <b>Escalas</b> (iCal ou XLS) exportadas do PortalDOV. Pode escolher vários ficheiros de uma vez; escalas que se sobrepõem não ficam duplicadas.</p>
+  <p>Importe a <b>Caderneta de Voo</b> (XLS ou PDF) e as <b>Escalas</b> (iCal, XLS ou PDF do planeamento) exportadas do PortalDOV. Pode escolher vários ficheiros de uma vez; escalas que se sobrepõem não ficam duplicadas.</p>
   <div class="btns" style="justify-content:center"><button class="btn primary" data-act="import">Importar ficheiros</button><button class="btn" data-act="restore">Restaurar cópia</button></div>
   <p class="note">Os dados ficam guardados só neste dispositivo. Para ter o mesmo no PC e no telemóvel, exporte uma cópia de segurança num e importe-a no outro.</p>
   <button class="more" data-act="demo">Experimentar com dados de demonstração</button></section>`;
@@ -481,7 +481,7 @@ async function viewMais() {
   const typeMap = Object.entries(st.typeMap || {}).map(([k, v]) => `${k}=${v}`).join('\n');
   return `${card('Tema', `<div class="themes">${[['light', 'Claro'], ['dark', 'Escuro'], ['system', 'Sistema']].map(([k, l]) => `<button class="${st.theme === k ? 'on' : ''}" data-act="theme" data-id="${k}">${l}</button>`).join('')}</div><p class="note">Também pode trocar no botão do canto superior direito.</p>`)}
   ${card('Ajuda', `<p><a href="https://github.com/CT2HUU/Caderneta-de-Voo-Electr-nica/blob/claude/project-thread-iaxq80/docs/GUIA.md" target="_blank" rel="noopener">Guia de utilização e procedimento</a>: que ficheiros importar, o que fazer todos os meses e o que faz cada ecrã.</p>${disclaimer()}`)}
-  ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS ou PDF), Escalas (iCal ou XLS), template da caderneta electrónica (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
+  ${card('Importar ficheiros', `<p class="small">Caderneta de Voo (XLS ou PDF), Escalas (iCal, XLS ou PDF do planeamento), template da caderneta electrónica (.xltx) ou uma cópia de segurança (.json). Pode escolher vários.</p>
     <button class="btn primary block" data-act="import">Escolher ficheiros</button>
     <button class="btn block" data-act="paste" style="margin-top:8px">Colar escala (iCal) copiada</button><p class="note">No iPhone/iPad: partilhe o .ics com o atalho “Copiar para a Caderneta” (ver o guia) e toque aqui.</p>
     <button class="btn block" data-act="addflight" style="margin-top:8px">Lançar voo manualmente</button><p class="note">Para voos fora do PortalDOV (ex.: voos de recreio). Também em Voos › + Voo.</p>
@@ -533,7 +533,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.9.0';
+const VERSION = '1.10.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
