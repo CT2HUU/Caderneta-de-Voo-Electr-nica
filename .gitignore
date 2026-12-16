@@ -7,7 +7,6 @@
 !data/airports.json
 !data/land.json
 !tests/fixtures/*.json
-!tests/fixtures/*.ics
 *.ics
 *.xls
 *.xlsx
@@ -21,3 +20,4 @@ uploads/
 caderneta-backup-*
 node_modules/
 .DS_Store
+!tests/fixtures/*.ics
