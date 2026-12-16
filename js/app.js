@@ -533,7 +533,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.10.0';
+const VERSION = '1.10.1';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {

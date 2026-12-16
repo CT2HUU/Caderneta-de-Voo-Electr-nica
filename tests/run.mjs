@@ -215,6 +215,10 @@ assert.equal(M.typeGroup('C152'), 'C152');
   assert.deepEqual(r.acts[1].flights, ['TP1701', 'TP1702']);
   assert.equal(r.acts[2].events[0].code, '2O06TRN2S');
   assert.equal(r.legs.length, 2);
+  // horas do PDF em UTC: em julho, 05:00Z = 06:00 em Lisboa
+  const jul = PLAN.parsePlanPDF([{ items: pages[0].items.map((i) => ({ ...i, str: i.str.replace('30Jan27', '30Jul27').replace('02Feb27', '02Aug27') })) }],
+    { toBase: (iso) => { const d = new Date(Date.parse(iso + ':00Z') + 36e5); return d.toISOString().slice(0, 16); } });
+  assert.equal(jul.acts[1].start, '2027-07-31T06:00');
   // a tripulação do iCal mantém-se quando se importa o PDF do mesmo mês depois
   const withCrew = { owner: '1', acts: [], legs: [{ ...r.legs[0], crew: [{ id: '2', role: 'OPT', name: 'X', dhc: false }], reg: 'CSABC' }] };
   const m = P.mergeRoster(withCrew, r);

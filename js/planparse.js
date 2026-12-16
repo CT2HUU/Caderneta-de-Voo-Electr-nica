@@ -1,7 +1,7 @@
 // Planeamento do PortalDOV em PDF ("Individual duty plan" do NetLine/Crew): escala de um mês, em duas colunas por página.
 // Recebe as páginas do pdf.js (texto com posições) e devolve o mesmo formato do iCal: actividades e pernas de voo.
-// O PDF não traz a tripulação nem a matrícula. As horas vêm todas na hora da base (Lisboa); as pernas são convertidas
-// para a hora local de cada aeroporto, como no iCal.
+// O PDF não traz a tripulação nem a matrícula. As horas vêm todas em UTC (confirmado pelo piloto): as actividades passam
+// para a hora de Lisboa e as pernas para a hora local de cada aeroporto, como no iCal.
 import { category, apt } from './parse.js';
 
 const MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
@@ -36,17 +36,18 @@ function pageLines(page) {
 }
 
 /**
- * Lê o PDF do planeamento. toLocal(isoBase, aeroporto) converte "AAAA-MM-DDTHH:MM" da hora da base para a hora
- * local do aeroporto (sem ela, ficam na hora da base). homes = bases (um serviço só acaba quando o C/O é numa delas).
+ * Lê o PDF do planeamento. toLocal(isoUTC, aeroporto) converte "AAAA-MM-DDTHH:MM" UTC para a hora local do aeroporto;
+ * toBase(isoUTC) para a hora de Lisboa (sem elas, ficam em UTC). homes = bases (um serviço só acaba quando o C/O é numa delas).
  */
-export function parsePlanPDF(pages, { toLocal = (x) => x, homes = ['LIS', 'OPO'], srcName = '' } = {}) {
+export function parsePlanPDF(pages, { toLocal = (x) => x, toBase = (x) => x, homes = ['LIS', 'OPO'], srcName = '' } = {}) {
   const all = pages.map((p) => ({ txt: p.items.map((i) => i.str).join(' '), lines: pageLines(p) }));
   const per = /Period:\s*(\d\d)([A-Z][a-z]{2})(\d\d)\s*-\s*(\d\d)([A-Z][a-z]{2})(\d\d)/.exec(all.map((p) => p.txt).join(' '));
   if (!per) throw new Error('não encontrei o período do planeamento');
   const from = `20${per[3]}-${p2(MON[per[2]])}-${per[1]}`, to = `20${per[6]}-${p2(MON[per[5]])}-${per[4]}`;
   const acts = []; const legs = [];
   let date = null; let pairing = null; let ground = null;
-  const iso = (d, t) => `${d}T${hhmm(t)}`;
+  const utc = (d, t) => `${d}T${hhmm(t)}`;
+  const iso = (d, t) => toBase(utc(d, t)); // actividades: hora de Lisboa
   const closeGround = () => {
     if (!ground) return;
     const g = ground; ground = null;
@@ -91,13 +92,13 @@ export function parsePlanPDF(pages, { toLocal = (x) => x, homes = ['LIS', 'OPO']
       closeGround();
       const [, dh, al, no, dep, t1, t2, arr] = m;
       const flight = al + no;
-      const depB = iso(date, t1); const arrB = iso(t2 < t1 ? addDay(date, 1) : date, t2);
+      const depB = utc(date, t1); const arrB = utc(t2 < t1 ? addDay(date, 1) : date, t2);
       const dl = toLocal(depB, dep), al2 = toLocal(arrB, arr);
       const leg = { flight, date: dl.slice(0, 10), dep: apt(dep), dep_t: dl.slice(11, 16), arr: apt(arr), arr_t: al2.slice(11, 16), reg: '', duty: '',
         self_role: '', self_dhc: !!dh, crew: [] };
       if (pairing) pairing.legs.push(leg);
       else if (dh) { // posicionamento solto (sem C/I nem C/O): fica como actividade, como no iCal
-        acts.push({ start: depB, end: arrB, code: flight, category: 'Posicionamento', flights: [], events: [], origin: apt(dep), info: 50, src: srcName });
+        acts.push({ start: toBase(depB), end: toBase(arrB), code: flight, category: 'Posicionamento', flights: [], events: [], origin: apt(dep), info: 50, src: srcName });
         continue;
       }
       legs.push(leg);

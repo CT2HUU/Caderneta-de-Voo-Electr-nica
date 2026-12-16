@@ -8,13 +8,14 @@ import * as db from './db.js';
 import { looksLikePlanPDF, parsePlanPDF } from './planparse.js';
 import { loadGeo, tzOf } from './map.js';
 
-// "AAAA-MM-DDTHH:MM" na hora de Lisboa → hora local do aeroporto (as pernas guardam-se em hora local, como no iCal)
+// "AAAA-MM-DDTHH:MM" UTC (o PDF do planeamento vem sempre em UTC) → hora local do aeroporto / de Lisboa (as pernas guardam-se em hora local, como no iCal)
 const fmtTz = (ms, tz) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
     .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 };
-const lisToLocal = (iso, ap) => { const tz = tzOf(ap); if (!tz) return iso; try { return fmtTz(M.localToUTC(iso.slice(0, 10), iso.slice(11, 16), 'Europe/Lisbon'), tz); } catch { return iso; } };
+const utcToLocal = (iso, ap) => { const tz = ap === 'LIS' ? 'Europe/Lisbon' : tzOf(ap); if (!tz) return iso; try { return fmtTz(Date.parse(iso + ':00Z'), tz); } catch { return iso; } };
+const utcToLis = (iso) => utcToLocal(iso, 'LIS');
 
 /** Carrega uma biblioteca de lib/ só quando é precisa (o arranque fica mais leve). */
 const loading = {};
@@ -56,7 +57,7 @@ export async function importFile(file) {
     if (looksLikePlanPDF(pages)) {
       await loadGeo().catch(() => {});
       const homes = (M.S.settings.homeBases || 'LIS, OPO').toUpperCase().split(/[\s,;]+/).filter(Boolean);
-      const r = parsePlanPDF(pages, { toLocal: lisToLocal, homes, srcName: file.name });
+      const r = parsePlanPDF(pages, { toLocal: utcToLocal, toBase: utcToLis, homes, srcName: file.name });
       if (!r.acts.length) throw new Error(`${file.name}: não encontrei actividades neste planeamento.`);
       await M.importRoster(r, file.name);
       return `Escala (PDF do planeamento, ${M.dmy(r.range.from)} a ${M.dmy(r.range.to)}): ${r.acts.length} actividades, ${r.legs.length} voos. O PDF não traz a tripulação nem a matrícula: se importar depois o iCal do mesmo mês, fica com elas.`;
