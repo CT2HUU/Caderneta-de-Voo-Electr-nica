@@ -10,7 +10,8 @@ export const ROWS = 50, PAGES = 50;
 const FIRST = 10;
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const serial = (iso) => Math.round((Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5);
-const tfrac = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return ((h || 0) * 60 + (m || 0)) / 1440; };
+// hora vazia fica em branco (não 00:00)
+const tfrac = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1] * 60 + +m[2]) / 1440 : null; };
 const dur = (m) => (m ? m / 1440 : null);
 export const TIME_FIELDS = ['se', 'me', 'mp', 'total', 'night', 'ifr', 'pic', 'cop', 'dual', 'instr', 'fstd'];
 export const ALL_FIELDS = [...TIME_FIELDS, 'ldg_d', 'ldg_n'];
@@ -23,7 +24,7 @@ export function anacRecords() {
     .map((r) => {
       const e = S.edits[recordKey(r)] || {};
       const extra = S.settings.anacRemarks ? [(e.tags || []).join(', '), e.remarks] : [];
-      return { ...r, remarks: [r.dov_obs, ...extra].filter(Boolean).join(' | ') };
+      return { ...r, pic_name: e.pic_name || r.pic_name, remarks: [r.dov_obs, ...extra].filter(Boolean).join(' | ') };
     });
 }
 
@@ -53,8 +54,15 @@ export function checks() {
   for (const g of gaps()) {
     out.push({ ok: false, msg: `Falta um período da caderneta entre ${dmy(g.last)} e ${dmy(g.to)}: os pré-totais da importação que começa em ${dmy(g.to)} diferem em ${g.missing > 0 ? "+" : "−"}${hm(Math.abs(g.missing))} de voo da soma das importações anteriores. Importe a caderneta (PDF ou XLS) desse período.` });
   }
-  const bad = anacRecords().filter((r) => r.kind === 'FLT' && r.se + r.me + r.mp !== r.total);
+  const recs = anacRecords().filter((r) => r.kind === 'FLT');
+  const bad = recs.filter((r) => r.se + r.me + r.mp !== r.total);
   if (bad.length) out.push({ ok: false, msg: `${bad.length} voo(s) em que SE + ME + MP ≠ Total.` });
+  const over = recs.filter((r) => ['night', 'ifr', 'pic', 'cop', 'dual', 'instr'].some((k) => (r[k] || 0) > r.total) || (r.pic || 0) + (r.cop || 0) + (r.dual || 0) > r.total);
+  if (over.length) out.push({ ok: false, msg: `${over.length} voo(s) com noite, IFR ou funções acima do tempo total (o primeiro: ${dmy(over[0].date)} ${over[0].dep}–${over[0].arr}).` });
+  const noPic = recs.filter((r) => !r.pic && !r.pic_name);
+  if (noPic.length) out.push({ ok: false, msg: `${noPic.length} voo(s) sem nome do comandante (AMC1 FCL.050 pede o nome do PIC). Abra o voo para o escrever (o primeiro: ${dmy(noPic[0].date)} ${noPic[0].dep}–${noPic[0].arr}).` });
+  const noTime = recs.filter((r) => !r.dep_t || !r.arr_t);
+  if (noTime.length) out.push({ ok: false, msg: `${noTime.length} voo(s) sem hora de partida ou de chegada.` });
   if (!S.settings.name) out.push({ ok: false, msg: 'Falta o nome (Definições).' });
   if (!S.settings.licence) out.push({ ok: false, msg: 'Falta o número da licença (Definições).' });
   return out;

@@ -204,3 +204,8 @@ details.card .list { margin-top: 8px; }
 .row.tap { cursor: pointer; }
 .card.ask { border: 1px solid var(--warn); }
 .note.disclaimer { border-left: 3px solid var(--warn); padding-left: 8px; }
+/* iOS faz zoom ao focar campos com menos de 16 px; contorno visível com teclado */
+input, select, textarea { font-size: max(16px, 1rem); }
+select.chip { font-size: 16px; padding: 4px 10px; }
+:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+.flight:focus-visible, .row.tap:focus-visible { outline-offset: -3px; border-radius: 10px; }

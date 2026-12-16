@@ -24,7 +24,7 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 
 1. Abre a app no telemóvel. No iPhone usa *Partilhar › Adicionar ao ecrã principal*; no Android, *Instalar app*. Assim abre como uma aplicação normal.
 2. **Mais › Importar ficheiros › Escolher ficheiros** e escolhe a **Caderneta** do PortalDOV, em XLS ou PDF. Podes escolher vários ficheiros de uma vez (por exemplo, um PDF com os anos antigos e um XLS com o ano actual).
-3. Outra vez **Escolher ficheiros**, agora com os ficheiros **iCal** da escala, tanto os meses voados como os que estão por voar. Se as exportações se sobrepuserem não há problema, porque os repetidos são eliminados. Nos dias do período de cada iCal, **a última importação substitui a anterior**: quando importares o realizado de um mês que antes tinhas importado como planeado, a tripulação, as horas, as trocas e os cancelamentos ficam actualizados.
+3. Outra vez **Escolher ficheiros**, agora com os ficheiros **iCal** da escala, tanto os meses voados como os que estão por voar. Se as exportações se sobrepuserem não há problema, porque os repetidos são eliminados. Nos dias do período de cada iCal, **a última importação substitui a anterior**: quando importares o realizado de um mês que antes tinhas importado como planeado, a tripulação, as horas, as trocas e os cancelamentos ficam actualizados. Na primeira escala com nomes a app pergunta se queres **guardar os nomes da tripulação** (ver *Nomes da tripulação*, em Mais).
 4. **Mais › Definições**: nome, n.º da licença, n.º da caderneta digital, **posto** (Comandante, por defeito, ou Copiloto), **qualificação de instrução** (Automático, sem TRI/TRE, TRI ou TRE) e **"Sou qualificado no Funchal"**.
 5. **Mais › Caderneta ANAC › Carregar template**: escolhe o `.xltx` da caderneta electrónica (só uma vez por dispositivo; também pode ir dentro da cópia de segurança).
 6. **Mais › Cópia de segurança › Exportar cópia** e guarda o `.json` num sítio teu (iCloud, Google Drive, email para ti próprio).
@@ -95,7 +95,7 @@ O cartão **Escala no período** conta, para o período escolhido, os serviços 
 
 ![Recência e Funchal](img/02-fnc-recencia.png)
 
-- **Recência (90 dias)**: a regra FCL.060(b) e até quando tens as 3 aterragens válidas.
+- **Recência (90 dias)**: a regra FCL.060(b), por tipo de avião (a família A320, ceo e neo, conta junta; outros tipos, por exemplo de voos de recreio, aparecem à parte) e até quando tens as 3 descolagens e 3 aterragens válidas. Só contam as registadas na caderneta. Nos dias sem caderneta importada, os voos da escala mostram uma estimativa (1 por voo, 0 se reforçado), marcada como tal e **sem contar para a validade**, porque não se sabe quem foi PF. As sessões de simulador aparecem como informação: a caderneta não regista aterragens no simulador, mas as feitas num FFS também contam.
 - **Funchal**: descolagens e aterragens em FNC nos últimos 6 meses. Só aparece se activares *"Sou qualificado no Funchal"* nas Definições.
 
 **Horas de serviço (duty)**: duty total do período, n.º de serviços, média e maior duty. Conta do Sign-on ao Sign-off, pela escala iCal: voo, simulador, formação, RIF e posicionamentos. Nos serviços de um só dia, o iCal dá o Sign-on e o Sign-off exactos. Nos serviços de vários dias com estadia (longo curso), só há o Sign-on do primeiro dia e o Sign-off do último, por isso os dias são separados pelos voos e estimados (Sign-on 1 h antes da primeira partida, Sign-off 30 min depois da última chegada, 0 se a última perna for posicionamento). Esses aparecem com **~**. Os créditos (DTYCRD/BLKCRD) não entram.
@@ -129,11 +129,11 @@ A lista de voos e sessões de simulador, com pesquisa e os mesmos filtros de per
 
 ![Editar voo](img/07-voo-editar.png)
 
-Toca num voo para escrever **observações**, pôr **tags** (LVO, GO AROUND, MAYDAY, PANPAN, AVARIA… e as tuas, que acrescentas nas Definições) e marcar **em folga / em férias / a pedido das escalas**. Também dá para lançar um voo manualmente.
+Toca num voo para escrever **observações**, pôr **tags** (LVO, GO AROUND, MAYDAY, PANPAN, AVARIA… e as tuas, que acrescentas nas Definições) e marcar **em folga / em férias / a pedido das escalas**. Nos voos como copiloto, o PortalDOV não traz o nome do comandante: escreve-o em **Nome do comandante (PIC)** para a caderneta ANAC (o AMC1 FCL.050 pede-o). Também dá para lançar um voo manualmente.
 
 ![Lançar voo manualmente](img/20-voo-manual.png)
 
-**Lançar voo manualmente** (*Voos › + Voo* ou *Mais › Lançar voo manualmente*): para voos que não estão no PortalDOV, por exemplo voos de recreio. Tem todos os campos da caderneta ANAC: aeroportos em IATA ou ICAO (LPCS, LPEV…), modelo e matrícula livres, operação multipiloto ou monopiloto (SE/ME), tempos, descolagens e aterragens, comandante e observações. Se deixares o tempo total vazio, é calculado pelas horas. Depois de guardar podes juntar tags e ✓, e mais tarde **Editar dados do voo** ou **Apagar**. Estes voos entram na caderneta ANAC e nas estatísticas, e as importações do PortalDOV nunca os substituem.
+**Lançar voo manualmente** (*Voos › + Voo* ou *Mais › Lançar voo manualmente*): para voos que não estão no PortalDOV, por exemplo voos de recreio. Tem todos os campos da caderneta ANAC: aeroportos em IATA ou ICAO (LPCS, LPEV…), modelo e matrícula livres, operação multipiloto ou monopiloto (SE/ME), tempos, descolagens e aterragens, comandante e observações. Se deixares o tempo total vazio, é calculado pelas horas. A app não deixa gravar tempos impossíveis (minutos acima de 59, noite, IFR ou funções acima do tempo total, aterragens negativas ou com decimais). Depois de guardar podes juntar tags e ✓, e mais tarde **Editar dados do voo** ou **Apagar**. Estes voos entram na caderneta ANAC e nas estatísticas, e as importações do PortalDOV nunca os substituem.
 
 ### Mapa
 
@@ -189,7 +189,8 @@ Tudo isto é indicativo, sobretudo enquanto as horas forem as da escala.
 ![Importar e ANAC](img/14-mais-importar-anac.png)
 
 - **Importar**: caderneta (XLS ou PDF), iCal, escala XLS, cópia `.json` e template `.xltx`. A app reconhece o tipo sozinha.
-- **Caderneta ANAC**: verificações (avisos como a diferença nos Pré-Totais ou um período da caderneta em falta), **Gerar Excel ANAC** (o template da caderneta electrónica preenchido, com as fórmulas intactas e várias páginas se for preciso) e **PDF / imprimir**.
+- **Importar** também lê a caderneta antiga do portal (sem coluna de data); se não conseguir, diz para usar a nova CV.
+- **Caderneta ANAC**: verificações (avisos como a diferença nos Pré-Totais, um período da caderneta em falta, voos sem nome do comandante ou com tempos acima do total), **Gerar Excel ANAC** (o template da caderneta electrónica preenchido, com as fórmulas intactas e várias páginas se for preciso) e **PDF / imprimir**.
 - **Exportar estatísticas**: Excel com todos os voos (observações, tags, ✓), escala e estatísticas por período.
 
 ![PDF ANAC](img/17-pdf-anac.png)
@@ -197,6 +198,8 @@ Tudo isto é indicativo, sobretudo enquanto as horas forem as da escala.
 ![Cópia de segurança](img/15-backup.png)
 
 **Cópia de segurança**: *Exportar cópia* (com ou sem o template), *Importar cópia* (Juntar ou Substituir) e a data da última cópia exportada.
+
+**Nomes da tripulação**: o iCal traz o nome e o número de cada colega. Por defeito a app guarda-os (para *Com quem mais voei* e a lista de pilotos de cada voo). Podes desligar **Guardar os nomes da tripulação** (apaga os já guardados e fica só a função, que chega para contar os pilotos de cada voo) ou ligar **Tirar os nomes das cópias de segurança** (ficam no dispositivo, mas não vão no `.json`).
 
 ![Definições](img/16-definicoes.png)
 
@@ -216,10 +219,11 @@ No computador, a navegação passa para uma barra lateral à esquerda.
 
 ### Actualizar a app
 
-Em **Mais**, no fim, junto à versão, o botão **Procurar actualização** verifica se há uma versão nova e, se houver, actualiza logo. Quando há uma versão nova, também aparece um aviso no topo com o botão **Actualizar**. Actualizar só troca o código da app: os voos, as escalas e as definições ficam no dispositivo.
+Em **Mais**, no fim, junto à versão, o botão **Procurar actualização** verifica se há uma versão nova e, se houver, actualiza logo. Quando há uma versão nova, também aparece um aviso no topo com o botão **Actualizar**. Actualizar só troca o código da app: os voos, as escalas e as definições ficam no dispositivo. Com rede fraca, a app abre com a versão guardada ao fim de 3 segundos.
 
 ## 3. Privacidade
 
 - O site e o repositório **não têm dados pessoais**: nem voos, nem nomes de tripulantes, nem licenças. Os exemplos são fictícios.
 - Os teus dados ficam só no browser do dispositivo. Se limpares os dados do site ou desinstalares a app, perdes-os, por isso **exporta cópias de segurança**.
 - O ficheiro de cópia `.json` tem a tua vida profissional: guarda-o num sítio privado e não o publiques.
+- Segurança: a app trata todos os ficheiros importados como não confiáveis (códigos de aeroporto só com letras e algarismos, cópias validadas antes de juntar), não deixa correr código de fora (política de segurança de conteúdo) e o leitor de PDF não executa código dos ficheiros.

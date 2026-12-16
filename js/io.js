@@ -1,10 +1,19 @@
 // Reconhece e lê os ficheiros que o piloto escolhe (tudo no browser).
 /* global XLSX */
-import { parseLogbookRows, parseICS, parseRosterHTML, looksLikeLogbook } from './parse.js';
+import { parseLogbookRows, parseICS, parseRosterHTML, looksLikeLogbook, isOldLogbook } from './parse.js';
 import * as M from './model.js';
 import { validateTemplate } from './anac.js';
 import { pdfPages, parseLogbookPDF, looksLikeLogbookPDF } from './pdfparse.js';
 import * as db from './db.js';
+
+/** Carrega uma biblioteca de lib/ só quando é precisa (o arranque fica mais leve). */
+const loading = {};
+export const loadScript = (src, g) => (globalThis[g] ? Promise.resolve(globalThis[g]) : (loading[g] ||= new Promise((ok, ko) => {
+  const s = document.createElement('script'); s.src = src; s.onload = () => ok(globalThis[g]); s.onerror = () => { delete loading[g]; ko(new Error('Não consegui carregar ' + src + ' (sem rede?)')); };
+  document.head.appendChild(s);
+})));
+export const loadXLSX = () => loadScript('lib/xlsx.full.min.js', 'XLSX');
+export const loadJSZip = () => loadScript('lib/jszip.min.js', 'JSZip');
 
 const ext = (n) => (n.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
 const textOf = (buf) => new TextDecoder('utf-8').decode(buf);
@@ -18,10 +27,11 @@ export async function importFile(file) {
 
   if (head.startsWith('BEGIN:VCALENDAR') || e === 'ics') {
     const r = parseICS(textOf(buf), file.name);
+    if (!r.acts.length) throw new Error(`${file.name}: não encontrei actividades neste iCal.`);
     await M.importRoster(r, file.name);
     return `Escala (iCal): ${r.acts.length} actividades, ${r.legs.length} voos com tripulação.`;
   }
-  if (/^<(html|!doctype|table)/i.test(head)) {
+  if (/^(\ufeff)?<(html|!doctype|table|meta|head|\?xml)/i.test(head)) {
     const r = parseRosterHTML(textOf(buf), file.name);
     if (!r.acts.length) throw new Error(`${file.name}: não reconheci a tabela da escala.`);
     await M.importRoster(r, file.name);
@@ -42,17 +52,19 @@ export async function importFile(file) {
   }
   const isZip = b[0] === 0x50 && b[1] === 0x4b, isOle = b[0] === 0xd0 && b[1] === 0xcf;
   if (isZip || isOle) {
+    if (isZip) await loadJSZip();
     if (isZip && (e === 'xltx' || (await isApplaTemplate(buf)))) {
       const pages = await validateTemplate(buf);
       await db.set('template', { name: file.name, buf, at: new Date().toISOString() });
       return `Template da caderneta electrónica guardado (${pages} páginas).`;
     }
+    await loadXLSX();
     const wb = XLSX.read(buf, { type: 'array' });
     for (const name of wb.SheetNames) {
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' });
       if (looksLikeLogbook(rows)) {
         const r = parseLogbookRows(rows);
-        if (!r.records.length) throw new Error(`${file.name}: caderneta sem voos.`);
+        if (!r.records.length) throw new Error(`${file.name}: caderneta sem voos.${isOldLogbook(rows) ? ' Parece a caderneta antiga do portal: exporte antes pela nova CV (Caderneta de Voo).' : ''}`);
         await M.importLogbook(r, file.name);
         const f = r.records.filter((x) => x.kind === 'FLT');
         return `Caderneta: ${f.length} voos e ${r.records.length - f.length} sessões FSTD (${M.dmy(r.records[0].date)} a ${M.dmy(r.records[r.records.length - 1].date)}).`;

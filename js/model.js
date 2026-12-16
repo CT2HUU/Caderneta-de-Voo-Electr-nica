@@ -1,7 +1,7 @@
 // Modelo: estado guardado (IndexedDB), dados derivados e cálculos das estatísticas.
 // Nada daqui sai do dispositivo, a não ser que o piloto exporte um ficheiro.
 import * as db from './db.js';
-import { recordKey, mergeLogbook, mergeRoster, category as baseCategory } from './parse.js';
+import { recordKey, mergeLogbook, mergeRoster, category as baseCategory, apt, anonCrew } from './parse.js';
 
 export const DEFAULT_TAGS = ['LVO', 'GO AROUND', 'MAYDAY', 'PANPAN', 'DIVERSION', 'RTO', 'AUTOLAND', 'MANUAL LDG', 'LINE CHECK', 'TRAINING', 'REFRESCAMENTO'];
 export const DEFAULT_SETTINGS = {
@@ -23,6 +23,9 @@ export const DEFAULT_SETTINGS = {
   rank: 'CPT', // posto: 'CPT' comandante | 'OPT' copiloto
   qual: '', // '' = automático; 'none' | 'TRI' | 'TRE'
   watchEnabled: true, watchAirports: 'FNC', watchMonths: 6, // aeroportos com qualificação/recência própria (ex.: Funchal)
+  keepCrew: true, // guardar os nomes da tripulação que vêm no iCal (ranking «com quem mais voei»)
+  backupNoCrew: false, // tirar os nomes da tripulação das cópias de segurança
+  crewAsked: false, // já se perguntou ao piloto (1.ª importação de uma escala com nomes)
   _t: 0,
 };
 export const CATEGORIES = ['Serviço de voo', 'Simulador', 'Formação', 'Reunião de instrutores', 'Posicionamento', 'Assistência', 'Férias', 'Licença parental', 'Falta', 'Folga', 'Exame médico', 'Medicina no trabalho', 'Outro'];
@@ -51,6 +54,9 @@ const KEYS = Object.keys(EMPTY());
 export async function load() {
   for (const k of KEYS) { const v = await db.get(k); if (v != null) S[k] = v; }
   S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...S.settings };
+  sanitize(S);
+  // quem já tinha escalas com nomes antes desta opção existir já as usava assim: não se pergunta
+  if (!S.settings.crewAsked && hasCrewNames()) { S.settings.crewAsked = true; await db.set('settings', S.settings); }
   // o antigo valor por defeito (40) passa a 42; um valor escolhido pelo piloto mantém-se
   if (migrate()) await db.set('settings', S.settings);
   invalidate();
@@ -61,6 +67,31 @@ function migrate() {
   if (+st.leaveTotal === 40 && !st._leave42) { st.leaveTotal = 42; st._leave42 = true; ch = true; }
   if (+st.standbyLimit === 12 && !st._sb24) { st.standbyLimit = 24; st._sb24 = true; ch = true; }
   return ch;
+}
+// ---------- validação dos dados guardados ou vindos de uma cópia (podem ter sido manipulados) ----------
+const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+const okRec = (r) => isObj(r) && (r.kind === 'FLT' || r.kind === 'FSTD') && /^\d{4}-\d\d-\d\d$/.test(r.date || '');
+const okAct = (a) => isObj(a) && /^\d{4}-\d\d-\d\dT/.test(a.start || '') && typeof a.code === 'string';
+/** Forma mínima de cada parte do estado; códigos de aeroporto só com letras e algarismos. */
+export function sanitize(d) {
+  if (!isObj(d.logbook) || !Array.isArray(d.logbook.records)) d.logbook = { pre: null, preFrom: null, records: [] };
+  d.logbook.records = d.logbook.records.filter(okRec).map((r) => (r.kind === 'FLT' && (r.dep !== apt(r.dep) || r.arr !== apt(r.arr)) ? { ...r, dep: apt(r.dep), arr: apt(r.arr) } : r));
+  if (!isObj(d.roster)) d.roster = { owner: null, acts: [], legs: [] };
+  d.roster.acts = (Array.isArray(d.roster.acts) ? d.roster.acts : []).filter(okAct).map((a) => (a.origin && a.origin !== apt(a.origin) ? { ...a, origin: apt(a.origin) } : a));
+  d.roster.legs = (Array.isArray(d.roster.legs) ? d.roster.legs : []).filter(isObj)
+    .map((l) => (l.dep !== apt(l.dep) || l.arr !== apt(l.arr) || !Array.isArray(l.crew) ? { ...l, dep: apt(l.dep), arr: apt(l.arr), crew: Array.isArray(l.crew) ? l.crew : [] } : l));
+  for (const k of ['edits', 'simRoles', 'blockNames', 'dutyActual']) if (!isObj(d[k])) d[k] = {};
+  for (const k of ['medicals', 'imports']) if (!Array.isArray(d[k])) d[k] = [];
+  if (!isObj(d.meta)) d.meta = { lastBackup: '', demo: false };
+  return d;
+}
+const hasCrewNames = () => S.roster.legs.some((l) => l.crew.some((c) => c.name));
+export const crewNamesStored = hasCrewNames;
+/** Liga/desliga guardar os nomes da tripulação. Desligar apaga os nomes já guardados neste dispositivo. */
+export async function setKeepCrew(keep) {
+  S.settings.keepCrew = !!keep; S.settings.crewAsked = true; S.settings._t = stamp();
+  if (!keep) S.roster = { ...S.roster, legs: S.roster.legs.map((l) => ({ ...l, crew: l.crew.map(anonCrew) })) };
+  await save('settings', 'roster');
 }
 export async function save(...keys) { for (const k of (keys.length ? keys : KEYS)) await db.set(k, S[k]); invalidate(); }
 export async function wipe() { await db.clear(); Object.assign(S, EMPTY()); invalidate(); }
@@ -201,8 +232,8 @@ export function derived() {
   };
   const crewOf = (l) => (l ? {
     flightNo: l.flight, duty: l.duty, leg: l,
-    pilots: l.crew.filter((c) => !c.dhc && ['CPT', 'OPT'].includes(c.role)).map((c) => c.name),
-    chiefs: l.crew.filter((c) => !c.dhc && ['CCB', 'SCB'].includes(c.role)).map((c) => c.name),
+    pilots: l.crew.filter((c) => !c.dhc && c.name && ['CPT', 'OPT'].includes(c.role)).map((c) => c.name),
+    chiefs: l.crew.filter((c) => !c.dhc && c.name && ['CCB', 'SCB'].includes(c.role)).map((c) => c.name),
   } : {});
 
   const items = [];
@@ -373,22 +404,43 @@ export function dutyMonths() {
   }
   return [...m.values()].sort((a, b) => b.ym.localeCompare(a.ym));
 }
-export function recency90() {
+/** Grupo de tipo para a recência: a família A320 (A319/A320/A321, ceo e neo) conta junta; o resto por modelo. */
+export const typeGroup = (m) => { const x = String(m || '').toUpperCase().trim(); return /^A?3(1[89]|2[0-9A-Z])/.test(x) ? 'Família A320' : x || ''; };
+/**
+ * FCL.060(b)(1): 3 descolagens e 3 aterragens nos últimos 90 dias no mesmo tipo ou classe (ou num FFS desse tipo).
+ * Só contam as da caderneta. Os voos só da escala dão uma estimativa (o PF não é conhecido), mostrada à parte e sem
+ * contar para a validade. A caderneta não regista aterragens no simulador: as sessões FSTD aparecem só como informação.
+ */
+export function recency() {
   const R = ref(), from = addDays(R, -90);
-  const all = derived().items.filter((i) => (i.kind === 'FLT' || i.kind === 'ESC') && i.date <= R);
-  const f = all.filter((i) => i.date > from);
-  const ops = (i) => (i.kind === 'ESC' ? i.estOps : i.ldgD + i.ldgN);
-  // data em que a recência caduca: 90 dias depois da 3.ª aterragem mais recente
-  const ldgDates = []; for (const i of [...all].reverse()) { for (let k = 0; k < ops(i); k++) ldgDates.push(i.date); if (ldgDates.length >= 3) break; }
-  const est = sum(f.filter((i) => i.kind === 'ESC'), 'estOps');
-  return { to: sum(f, 'toD') + sum(f, 'toN') + est, ldg: sum(f, 'ldgD') + sum(f, 'ldgN') + est, est, until: ldgDates[2] ? addDays(ldgDates[2], 90) : '' };
+  const all = derived().items.filter((i) => i.date <= R && (i.kind === 'FLT' || i.kind === 'ESC' || i.kind === 'FSTD'));
+  const flt = all.filter((i) => i.kind === 'FLT');
+  const main = typeGroup(flt.length ? flt[flt.length - 1].model : '') || 'Família A320';
+  const grp = (i) => (i.kind === 'FLT' ? typeGroup(i.model) || main : i.kind === 'ESC' ? typeGroup(i.model) || main : main);
+  const recent = addMonths(R, -12);
+  const names = [...new Set([main, ...flt.filter((i) => i.date > recent).map(grp)])];
+  return names.map((g) => {
+    const its = all.filter((i) => grp(i) === g);
+    const f = its.filter((i) => i.date > from);
+    const ff = f.filter((i) => i.kind === 'FLT');
+    const to = sum(ff, 'toD') + sum(ff, 'toN'), ldg = sum(ff, 'ldgD') + sum(ff, 'ldgN');
+    // a recência caduca 90 dias depois da 3.ª descolagem / aterragem mais recente (a que vier primeiro)
+    const third = (k1, k2) => { const ds = []; for (const i of [...its].reverse()) { if (i.kind !== 'FLT') continue; for (let k = 0; k < (i[k1] || 0) + (i[k2] || 0); k++) ds.push(i.date); if (ds.length >= 3) break; } return ds[2] || ''; };
+    const tL = third('ldgD', 'ldgN'), tT = third('toD', 'toN');
+    const until = tL && tT ? addDays(tL < tT ? tL : tT, 90) : '';
+    const est = sum(f.filter((i) => i.kind === 'ESC'), 'estOps');
+    const sim = f.filter((i) => i.kind === 'FSTD').length;
+    return { group: g, to, ldg, toN: sum(ff, 'toN'), ldgN: sum(ff, 'ldgN'), est, sim, until, ok: to >= 3 && ldg >= 3 };
+  });
 }
+/** Compatibilidade: a recência do tipo principal. */
+export const recency90 = () => recency()[0];
 
 // ---------- aeroportos vigiados (ex.: FNC nos últimos 6 meses) ----------
 export function watchedAirports() {
   const R = ref(); const months = +S.settings.watchMonths || 6; const from = addMonths(R, -months);
   if (S.settings.watchEnabled === false) return [];
-  const codes = (S.settings.watchAirports || '').toUpperCase().split(/[\s,;]+/).filter(Boolean);
+  const codes = (S.settings.watchAirports || '').toUpperCase().split(/[\s,;]+/).map(apt).filter(Boolean);
   const { items } = derived();
   return codes.map((c) => {
     const f = items.filter((i) => i.isFlight && i.date <= R && (i.dep === c || i.arr === c));
@@ -450,7 +502,7 @@ export function crewRanking(p) {
   for (const l of S.roster.legs) {
     if (l.self_dhc || !l.date || (!p.planned && l.date > R) || !inP(l.date, p)) continue; // DHC não conta; planeado só no filtro Planeado
     for (const c of l.crew) {
-      if (c.dhc || !g[c.role]) continue;
+      if (c.dhc || !g[c.role] || !(c.id || c.name)) continue; // sem nome (opção “não guardar nomes”)
       const m = groups[g[c.role]]; const o = m.get(c.id) || { name: c.name, role: c.role, n: 0, last: '' }; o.n++; if (l.date > o.last) o.last = l.date; m.set(c.id, o);
     }
   }
@@ -602,11 +654,18 @@ export function holidayList() {
 // ---------- importação e cópias de segurança ----------
 export async function importLogbook(parsed, file) {
   S.logbook = mergeLogbook(S.logbook, parsed);
+  moveEdits(S.logbook);
   S.imports.unshift({ id: stamp(), at: new Date().toISOString(), file, kind: 'Caderneta', n: parsed.records.length,
     from: parsed.records[0]?.date || '', to: parsed.records[parsed.records.length - 1]?.date || '' });
-  await save('logbook', 'imports');
+  await save('logbook', 'imports', 'edits');
+}
+// o mesmo voo chegou com outra hora (PDF vs XLS): as notas, tags e ✓ passam para a chave nova
+function moveEdits(lb) {
+  const moved = lb.moved || {}; delete lb.moved;
+  for (const [a, b] of Object.entries(moved)) if (S.edits[a] && !S.edits[b]) { S.edits[b] = { ...S.edits[a], t: stamp() }; delete S.edits[a]; }
 }
 export async function importRoster(parsed, file) {
+  if (S.settings.keepCrew === false) parsed = { ...parsed, legs: parsed.legs.map((l) => ({ ...l, crew: l.crew.map(anonCrew) })) };
   S.roster = mergeRoster(S.roster, parsed, ref());
   const ds = parsed.acts.map((a) => a.start.slice(0, 10)).sort();
   S.imports.unshift({ id: stamp(), at: new Date().toISOString(), file, kind: 'Escala', n: parsed.acts.length, from: ds[0] || '', to: ds[ds.length - 1] || '' });
@@ -616,6 +675,7 @@ export async function importRoster(parsed, file) {
 export const BACKUP_APP = 'caderneta-voo';
 export function backupObject(template) {
   const data = Object.fromEntries(KEYS.map((k) => [k, S[k]]));
+  if (S.settings.backupNoCrew) data.roster = { ...S.roster, legs: S.roster.legs.map((l) => ({ ...l, crew: l.crew.map(anonCrew) })) };
   return { app: BACKUP_APP, version: 1, exported: new Date().toISOString(), data, template: template || null };
 }
 const newer = (a, b) => ((b?.t || 0) >= (a?.t || 0) ? b : a);
@@ -625,7 +685,8 @@ const unionBy = (a = [], b = [], key) => { const m = new Map(a.map((x) => [key(x
 /** Junta (ou substitui) o estado com uma cópia de segurança. Devolve um resumo. */
 export async function restore(bk, mode = 'merge') {
   if (!bk || bk.app !== BACKUP_APP || !bk.data) throw new Error('Este ficheiro não é uma cópia de segurança da Caderneta.');
-  const d = bk.data;
+  const d = sanitize({ ...bk.data });
+  if (S.settings.keepCrew === false && mode === 'merge') d.roster.legs = d.roster.legs.map((l) => ({ ...l, crew: l.crew.map(anonCrew) }));
   if (mode === 'replace') {
     Object.assign(S, EMPTY(), d); S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings };
   } else {
@@ -638,6 +699,7 @@ export async function restore(bk, mode = 'merge') {
     }
     if (d.roster) S.roster = mergeRoster(S.roster, d.roster);
     S.edits = mergeStamped(S.edits, d.edits);
+    moveEdits(S.logbook);
     S.simRoles = mergeStamped(S.simRoles, d.simRoles);
     S.blockNames = mergeStamped(S.blockNames, d.blockNames);
     S.dutyActual = mergeStamped(S.dutyActual, d.dutyActual);
@@ -646,6 +708,7 @@ export async function restore(bk, mode = 'merge') {
     if ((d.settings?._t || 0) > (S.settings._t || 0)) S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings };
   }
   migrate();
+  if (!S.settings.crewAsked && hasCrewNames()) S.settings.crewAsked = true;
   S.meta = { ...S.meta, demo: !!d.meta?.demo && mode === 'replace', lastBackup: [S.meta?.lastBackup || '', d.meta?.lastBackup || '', bk.exported || ''].sort().pop() };
   await save();
   return { records: S.logbook.records.length, acts: S.roster.acts.length, edits: Object.keys(S.edits).length };

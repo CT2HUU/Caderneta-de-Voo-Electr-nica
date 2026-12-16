@@ -73,7 +73,8 @@ export function parseLogbookPDF(pages) {
 /** Lê o PDF com o pdf.js (carregado só quando é preciso) e devolve as páginas com posições. */
 export async function pdfPages(buf) {
   const pdfjs = await loadPdfJs();
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
+  // isEvalSupported:false fecha o CVE-2024-4367 (PDF com fonte manipulada a correr código)
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, enableXfa: false }).promise;
   const pages = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const tc = await (await doc.getPage(n)).getTextContent();

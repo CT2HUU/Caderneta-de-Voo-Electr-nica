@@ -130,5 +130,66 @@ assert.ok(M.holidays(2026).get('2026-06-13'));
   assert.ok(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8').includes(`caderneta-v${v}'`), 'cache do sw = version.json');
 }
 
+// estudo externo (v1.9.0): leitura tolerante e protecção contra texto manipulado
+assert.equal(P.mins('10.02:30:00'), 14550, 'D.HH:MM:SS');
+assert.equal(P.mins('1000:00'), 60000);
+assert.equal(P.mins('1:75'), 0, 'minutos acima de 59 são inválidos');
+assert.equal(P.apt('<img src=x onerror=1>'), 'IMGS');
+assert.equal(P.apt(' lis '), 'LIS');
+{
+  // iCal com DTSTART;TZID na linha seguinte, matrícula com hífen e código de aeroporto manipulado
+  const t = ics.replace('DTSTART:20250106T060000', 'DTSTART;TZID=Europe/Lisbon:\r\n 20250106T060000').replace('CSZZA - EXEMPLO', 'CS-ZZA - EXEMPLO')
+    .replace('Origem:\tLIS - Lisboa', 'Origem:\tL<b>IS - Lisboa');
+  const x = P.parseICS(t, 'x.ics');
+  assert.equal(x.acts.length, 5);
+  assert.equal(x.legs[0].reg, 'CS-ZZA');
+  assert.ok(!/[<>]/.test(x.legs[0].dep), 'sem < > nos códigos');
+  const anon = P.parseICS(ics, 'y.ics', { keepNames: false });
+  assert.ok(anon.legs[0].crew.every((c) => !c.name && !c.id && c.role), 'sem nomes: fica a função');
+}
+{
+  // cabeçalhos da escala XLS em maiúsculas e sem acentos
+  const up = html.replace(/Actividade/g, 'ACTIVIDADE').replace(/Data Início/g, 'DATA INICIO');
+  assert.equal(P.parseRosterHTML(up, 'u.xls').acts.length, 3);
+}
+{
+  // caderneta antiga (23 colunas, sem coluna de data) → layout novo
+  const row = Array(23).fill(''); row[1] = 'LIS'; row[2] = '02-11-2025 10:00'; row[3] = 'OPO'; row[4] = '02-11-2025 10:55';
+  row[5] = '320'; row[6] = 'CSABC'; row[9] = '0:55'; row[10] = '0:55'; row[14] = '1';
+  const old = [['Caderneta'], [], [], [], [], row];
+  const r2 = P.parseLogbookRows(old);
+  assert.equal(r2.records.length, 1);
+  assert.deepEqual([r2.records[0].date, r2.records[0].dep, r2.records[0].dep_t, r2.records[0].arr, r2.records[0].arr_t, r2.records[0].total], ['2025-11-02', 'LIS', '10:00', 'OPO', '10:55', 55]);
+}
+{
+  // o mesmo voo chega com a hora corrigida: a chave muda e é comunicada (as anotações seguem o voo)
+  const b = { pre: null, records: [{ kind: 'FLT', date: '2026-11-02', dep: 'LIS', dep_t: '10:00', arr: 'OPO', arr_t: '11:00', total: 60 }] };
+  const m = P.mergeLogbook(b, { records: [{ kind: 'FLT', date: '2026-11-02', dep: 'LIS', dep_t: '10:05', arr: 'OPO', arr_t: '11:00', total: 55, reg: 'CSX' }] });
+  assert.deepEqual(m.moved, { 'F|2026-11-02|LIS|10:00|OPO': 'F|2026-11-02|LIS|10:05|OPO' });
+}
+// recência por tipo: família A320 junta; voos só da escala não contam para a validade
+assert.equal(M.typeGroup('A321neo'), 'Família A320');
+assert.equal(M.typeGroup('32N'), 'Família A320');
+assert.equal(M.typeGroup('C152'), 'C152');
+{
+  const S0 = JSON.parse(JSON.stringify({ lb: M.S.logbook, ro: M.S.roster, st: M.S.settings }));
+  M.S.settings.refDate = '2026-03-31';
+  M.S.logbook = { pre: null, records: [
+    { kind: 'FLT', date: '2026-03-01', dep: 'LIS', arr: 'OPO', dep_t: '10:00', type_code: '320', total: 55, to_d: 1, ldg_d: 1 },
+    { kind: 'FLT', date: '2026-03-02', dep: 'OPO', arr: 'LIS', dep_t: '10:00', type_code: '32N', total: 55, to_d: 1, ldg_d: 1 },
+    { kind: 'FLT', date: '2026-03-03', dep: 'LIS', arr: 'OPO', dep_t: '10:00', type_code: 'C152', total: 55, to_d: 1, ldg_d: 1, src: 'manual' },
+  ] };
+  M.S.roster = { owner: null, acts: [], legs: [] }; M.invalidate();
+  const rc = M.recency();
+  const a3 = rc.find((x) => x.group === 'Família A320');
+  assert.equal(a3.ldg, 2); assert.equal(a3.ok, false);
+  assert.equal(rc.find((x) => x.group === 'C152').ldg, 1);
+  // cópia manipulada: registos sem forma válida caem, códigos saneados
+  const d = M.sanitize({ logbook: { records: [{ kind: 'FLT', date: '2026-01-01', dep: '"><svg onload=1>', arr: 'OPO' }, { kind: 'X' }, null] }, roster: null });
+  assert.equal(d.logbook.records.length, 1); assert.equal(d.logbook.records[0].dep, 'SVGO');
+  assert.deepEqual(d.roster, { owner: null, acts: [], legs: [] });
+  M.S.logbook = S0.lb; M.S.roster = S0.ro; M.S.settings = S0.st; M.invalidate();
+}
+
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais
 console.log('ok — todos os testes passaram');
