@@ -140,7 +140,7 @@ const RANK = { ok: 0, pend: 1, no: 2, cx: 3 }, TORD = { JSK: 0, JSC: 1, UPG: 2 }
 function reqLi(r, a, label) {
   const s = a && a.inMap.get(r.id);
   const badge = s ? `<span class="badge pd-pos">${s.pos + 1}º</span>` + (s.js ? (s.fits === true ? '<span class="badge pd-in">Dentro</span>' : s.fits === false ? '<span class="badge pd-out">Excede · fica de fora</span>' : '<span class="badge">lotação ?</span>') : '') : '';
-  const info = [r.staff && 'nº ' + r.staff, COMP[r.comp] || r.comp, r.pnr && 'PNR ' + r.pnr, r.contact, r.notes, r.src === 'print' && 'print', r.src === 'amadeus' && 'Amadeus'].filter(Boolean).join(' · ');
+  const info = [r.asker && 'pedido por ' + r.asker, r.staff && 'nº ' + r.staff, COMP[r.comp] || r.comp, r.pnr && 'PNR ' + r.pnr, r.contact, r.notes, r.src === 'print' && 'print', r.src === 'amadeus' && 'Amadeus'].filter(Boolean).join(' · ');
   return `<li class="pd-req"${s ? ` data-grp="${esc(r.key + '|' + r.type)}" data-id="${esc(r.id)}"` : ''}>${s ? `<button class="pd-grip" data-grip="${esc(r.id)}" aria-label="Arrastar para mudar a prioridade (ou setas)" title="Arrastar para mudar a prioridade">⠿</button>` : '<span></span>'}
     <div class="pd-who">${label ? `<small class="muted">${label}</small><br>` : ''}<b>${r.name ? esc(r.name) : '<i class="muted">nome por preencher</i>'}</b>${Number(r.pax) > 1 ? ` +${Number(r.pax) - 1}` : ''} ${badge}<small>${esc(RXT[r.type] || r.type)}${info ? ' · ' + esc(info) : ''}</small></div>
     <div class="pd-ctl">${sel(RXS, r.status, r.id)}<button class="x" data-pa="erx" data-id="${esc(r.id)}" title="Editar" aria-label="Editar">✎</button></div></li>`;
@@ -276,10 +276,16 @@ function form(title, spec, data, hint, onDel) {
   return new Promise((res) => {
     const dlg = ctx.dlg; let done = false;
     dlg.innerHTML = `<div class="dh"><h2>${esc(title)}</h2><button class="x" data-act="close" aria-label="Fechar">×</button></div><div class="db">${hint ? `<p class="note pd-warn soft">${hint}</p>` : ''}
-      ${spec.map((f) => { const v = data[f.k] ?? ''; const a = `id="pf-${f.k}"${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}`;
-        const c = f.t === 'sel' ? `<select ${a}>${Object.entries(f.o).map(([k, l]) => `<option value="${k}"${k === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
-          : f.t === 'area' ? `<textarea ${a}>${esc(v)}</textarea>` : `<input ${a} type="${f.t === 'num' ? 'number' : f.t || 'text'}"${f.t === 'num' ? ' min="0" inputmode="numeric"' : ''} value="${esc(v)}">`;
-        return `<label class="f">${esc(f.l)}${f.req ? ' *' : ''}${c}</label>`; }).join('')}</div>
+      ${(() => { // campos com a mesma "row" ficam lado a lado; os "more" ficam recolhidos em Mais dados
+        const one = (f) => { const v = data[f.k] ?? ''; const a = `id="pf-${f.k}"${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}`;
+          const c = f.t === 'sel' ? `<select ${a}>${Object.entries(f.o).map(([k, l]) => `<option value="${k}"${k === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+            : f.t === 'area' ? `<textarea ${a}>${esc(v)}</textarea>`
+            : f.t === 'contact' ? `<span class="pd-pick"><input ${a} list="pf-${f.k}-l" autocomplete="off" value="${esc(v)}">${canPick() ? `<button type="button" class="btn" data-pa="pick" data-id="pf-${f.k}" aria-label="Escolher dos contactos">📇</button>` : ''}</span><datalist id="pf-${f.k}-l">${askers().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`
+            : `<input ${a} type="${f.t === 'num' ? 'number' : f.t || 'text'}"${f.t === 'num' ? ' min="0" inputmode="numeric"' : ''} value="${esc(v)}">`;
+          return `<label class="f">${esc(f.l)}${f.req ? ' *' : ''}${c}</label>`; };
+        const block = (fs) => { let h = ''; for (let i = 0; i < fs.length; i++) { const f = fs[i]; if (f.row && fs[i + 1]?.row === f.row) { h += `<div class="grid2">${one(f)}${one(fs[i + 1])}</div>`; i++; } else h += one(f); } return h; };
+        const main = spec.filter((f) => !f.more), more = spec.filter((f) => f.more);
+        return block(main) + (more.length ? `<details class="pd-more"${more.some((f) => data[f.k] && !(f.k === 'comp' && data[f.k] === 'TAP')) ? ' open' : ''}><summary>Mais dados</summary>${block(more)}</details>` : ''); })()}</div>
       <div class="df">${onDel ? '<button class="btn danger" data-pa="fdel">Apagar</button>' : ''}<button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-pa="fok">Guardar</button></div>`;
     const finish = (o) => { if (done) return; done = true; dlg.removeEventListener('close', onClose); res(o); };
     const onClose = () => setTimeout(() => finish(null), 0);
@@ -294,7 +300,17 @@ function form(title, spec, data, hint, onDel) {
     dlg.addEventListener('close', onClose); dlg.showModal();
   });
 }
-const F_RX = [{ k: 'name', l: 'Nome' }, { k: 'staff', l: 'Nº de funcionário' }, { k: 'comp', l: 'Companhia', t: 'sel', o: COMP }, { k: 'type', l: 'Tipo', t: 'sel', o: RXT }, { k: 'pax', l: 'Nº de pessoas', t: 'num' }, { k: 'status', l: 'Estado', t: 'sel', o: RXS }, { k: 'pnr', l: 'Reserva (PNR)' }, { k: 'contact', l: 'Contacto' }, { k: 'notes', l: 'Notas', t: 'area' }];
+// "Quem pediu": dos contactos do telemóvel onde o browser deixa (Contact Picker: Chrome em Android), senão à mão com sugestões de quem já pediu
+const canPick = () => 'contacts' in navigator && 'ContactsManager' in window;
+const askers = () => [...new Set(live().filter((r) => r.kind === 'rx' && r.asker).sort((a, b) => (b.t || 0) - (a.t || 0)).map((r) => r.asker))].slice(0, 50);
+async function pickContact(inputId) {
+  try {
+    const [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false }); if (!c) return;
+    const el = document.getElementById(inputId); if (el) el.value = [c.name?.[0], c.tel?.[0]].filter(Boolean).join(' · ');
+  } catch (e) { ctx.toast('Não foi possível abrir os contactos: escreve o nome à mão.'); }
+}
+const F_RX = [{ k: 'name', l: 'Nome no bilhete' }, { k: 'asker', l: 'Quem pediu', t: 'contact', ph: 'nome ou telefone' }, { k: 'pnr', l: 'Reserva (PNR)', row: 1 }, { k: 'pax', l: 'Nº de pessoas', t: 'num', row: 1 }, { k: 'notes', l: 'Notas', t: 'area' },
+  { k: 'type', l: 'Tipo', t: 'sel', o: { UPG: 'Upgrade', JSK: 'JS cockpit', JSC: 'JS cabine' }, row: 2 }, { k: 'status', l: 'Estado', t: 'sel', o: RXS, row: 2 }];
 const F_TX = [{ k: 'date', l: 'Data', t: 'date', req: 1 }, { k: 'std', l: 'Hora de partida (local)', t: 'time' }, { k: 'fn', l: 'Voo', ph: 'TP1712', req: 1 }, { k: 'op', l: 'Operador', t: 'sel', o: OPS }, { k: 'dep', l: 'Origem', ph: 'OPO', req: 1 }, { k: 'arr', l: 'Destino', ph: 'LIS', req: 1 }, { k: 'cmd', l: 'Comandante / colega' }, { k: 'contact', l: 'Contacto do colega' }, { k: 'name', l: 'Passageiro(s)' }, { k: 'pnr', l: 'Reserva (PNR)' }, { k: 'type', l: 'Tipo', t: 'sel', o: RXT }, { k: 'pax', l: 'Nº de pessoas', t: 'num' }, { k: 'status', l: 'Estado', t: 'sel', o: TXS }, { k: 'notes', l: 'Notas', t: 'area' }];
 const F_VOO = [{ k: 'date', l: 'Data', t: 'date', req: 1 }, { k: 'std', l: 'Hora de partida (local)', t: 'time' }, { k: 'fn', l: 'Voo', ph: 'TP1931', req: 1 }, { k: 'dep', l: 'Origem', ph: 'OPO', req: 1 }, { k: 'arr', l: 'Destino', ph: 'LIS', req: 1 }, { k: 'reg', l: 'Matrícula prevista', ph: 'CS-TVL' }];
 const F_SHOT = [{ k: 'fn', l: 'Voo', req: 1 }, { k: 'date', l: 'Data', t: 'date', req: 1 }, { k: 'std', l: 'Partida (local)', t: 'time' }, { k: 'dep', l: 'Origem', req: 1 }, { k: 'arr', l: 'Destino', req: 1 }, { k: 'name', l: 'Passageiro', req: 1 }, { k: 'pnr', l: 'Reserva (PNR)' }, { k: 'pax', l: 'Nº de pessoas', t: 'num' }, { k: 'notes', l: 'Notas' }];
@@ -451,6 +467,7 @@ export function init(c) {
       case 'ev': editVoo(flights().find((x) => x.key === id)); break;
       case 'reg': { const v = flights().find((x) => x.key === id); if (v) confirmReg(v); break; }
       case 'copy': copyList(id); break;
+      case 'pick': pickContact(id); break;
       case 'cal': addCal(id); break;
       case 'mine': {
         const r = get(id); if (!r) break; const key = keyOf(r.fn, r.date);

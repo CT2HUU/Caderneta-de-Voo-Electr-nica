@@ -240,6 +240,8 @@ select.chip { font-size: 16px; padding: 4px 10px; }
 .pd-strip.inday { display: block; margin: 0; }
 .pd-strip.w72 { border-left-color: var(--acc2); }
 .pd-w72 { font-size: 12px; font-weight: 600; color: var(--acc2); margin-top: 2px; }
+.pd-pick { display: flex; gap: 6px; } .pd-pick input { flex: 1; min-width: 0; } .pd-pick .btn { padding: 0 12px; }
+.pd-more { margin-top: 8px; } .pd-more summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 6px 0; }
 .pd-resumo .row { cursor: pointer; grid-template-columns: minmax(0, 1fr) 14px; }
 .pd-resumo .row small { white-space: normal; }
 .pd-resumo .row .n { display: none; }
