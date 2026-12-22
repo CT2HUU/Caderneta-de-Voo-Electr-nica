@@ -245,6 +245,9 @@ assert.equal(M.typeGroup('C152'), 'C152');
   assert.equal(FTL.transition(true, true, false, 'XBB').min, 370);
   // cl. 41.ª: fora, 11 h + chegada 13:40 (c) + 3 h de fuso (e) = 17 h; 6 zonas → mínimo 24 h
   assert.equal(FTL.lhFormula(5, 2, 1).n, 4); assert.equal(FTL.lhFormula(1, 0, 0).n, 2); assert.equal(FTL.lhFormula(4, 2, 1).n, 4);
+  // WhatsApp: números com e sem indicativo (sintéticos)
+  assert.equal(PED.waNumber('+351 912 345 678'), '351912345678'); assert.equal(PED.waNumber('Colega · 912345678'), '351912345678');
+  assert.equal(PED.waNumber('00447700900123'), '447700900123'); assert.equal(PED.waNumber('Colega'), '');
   assert.equal(FTL.longRest({ atBase: false, tsv: 610, rep: 540, arr: 820, block: 520, zones: 5 }).min, 1020);
   assert.equal(FTL.longRest({ atBase: false, tsv: 500, rep: 600, arr: 900, block: 400, zones: 6 }).min, 1440);
   assert.equal(FTL.longRest({ atBase: true, tsv: 700, rep: 1200, arr: 600, block: 660, zones: 0 }).min, 720 + 180 + 180 + 180 + 720);

@@ -163,7 +163,7 @@ function strip(v, rx, big, past, inDay) {
     <div class="pd-badges">${regP}<span class="badge ${has('UPG') ? 'pd-has' : ''}">Upgrade ${upg}</span>${pj('JSK', 'JS cockpit')}${pj('JSC', 'JS cabine')}${pend ? `<span class="badge pd-pend">${pend} por decidir</span>` : ''}${v.manual ? '<span class="badge">manual</span>' : ''}</div>
     ${warn}${v.notes ? `<p class="note">${esc(v.notes)}</p>` : ''}
     ${rs.length ? `<ul class="list pd-reqs">${rs.map((r) => reqLi(r, a)).join('')}</ul>` : ''}
-    <div class="btns"><button class="btn primary" data-pa="nrx" data-id="${esc(v.key)}">+ Pedido</button>${regBtn}${rs.some((r) => r.status === 'ok') ? `<button class="btn" data-pa="copy" data-id="${esc(v.key)}">Copiar lista</button>` : ''}<button class="btn" data-pa="ev" data-id="${esc(v.key)}">Notas</button>${live1 && !past ? `<button class="btn" data-pa="cal" data-id="${esc(v.key)}" title="Evento no calendário com lembrete 1 h antes da partida">📅 Lembrete</button>` : ''}</div>
+    <div class="btns"><button class="btn primary" data-pa="nrx" data-id="${esc(v.key)}">+ Pedido</button>${regBtn}${rs.some((r) => r.status === 'ok') ? `<button class="btn" data-pa="copy" data-id="${esc(v.key)}">Copiar lista</button>` : ''}<button class="btn" data-pa="ev" data-id="${esc(v.key)}">Notas</button>${live1 && !past ? `<button class="btn" data-pa="cal" data-id="${esc(v.key)}" title="Evento no calendário com lembrete 1 h antes da partida">📅 Lembrete</button>` : ''}${rs.some((r) => r.status !== 'cx') ? `<button class="btn" data-pa="wa" data-id="${esc(v.key)}" title="Responder a quem pediu pelo WhatsApp">💬 WhatsApp</button>` : ''}</div>
   </div></section>`;
 }
 /** Voos agrupados por dia, como em Voos › Planeado: a data uma vez, hoje assinalado. */
@@ -197,6 +197,39 @@ async function addCal(key) {
   const { shareOrDownload } = await import('./io.js');
   const r = await shareOrDownload(new Blob([txt], { type: 'text/calendar' }), `pedidos-${v.fn}-${v.date}.ics`, 'text/calendar');
   if (r !== 'cancelado') ctx.toast('Abre o ficheiro e toca em “Adicionar” no calendário. Se o voo ou os pedidos mudarem, toca outra vez em 📅 e apaga o evento antigo.', 7000);
+}
+// ---------- resposta pelo WhatsApp (abre a conversa; quem envia é o piloto) ----------
+export const LUCKY = 'Há dias de sorte, houve lugares!';
+/** Número para o wa.me: só dígitos com indicativo; sem indicativo, 9 dígitos portugueses levam 351. */
+export function waNumber(txt) {
+  const m = String(txt || '').match(/\+?[\d][\d\s().-]{7,}\d/); if (!m) return '';
+  let d = m[0].replace(/\D/g, ''); const plus = m[0].trim().startsWith('+');
+  if (!plus && d.startsWith('00')) d = d.slice(2);
+  else if (!plus && d.length === 9 && /^[29]/.test(d)) d = '351' + d;
+  return d.length >= 8 ? d : '';
+}
+function waDialog(key) {
+  const v = flights().find((x) => x.key === key); if (!v) return;
+  const rs = live().filter((r) => r.kind === 'rx' && r.key === key && r.status !== 'cx')
+    .sort((a, b) => (a.status === 'ok' ? 0 : 1) - (b.status === 'ok' ? 0 : 1) || (waNumber(a.asker) ? 0 : 1) - (waNumber(b.asker) ? 0 : 1) || (TORD[a.type] ?? 9) - (TORD[b.type] ?? 9) || ordOf(a) - ordOf(b));
+  const dlg = ctx.dlg;
+  dlg.innerHTML = `<div class="dh"><h2>WhatsApp · ${esc(v.fn)} ${esc(fmtD(v.date))}</h2><button class="x" data-act="close" aria-label="Fechar">×</button></div><div class="db">
+    <p class="small">A quem respondes?</p>
+    ${rs.map((r, i) => { const n = waNumber(r.asker); return `<label class="check"><input type="radio" name="wato" value="${esc(r.id)}"${i === 0 ? ' checked' : ''}><span><b>${esc(r.asker || r.name || '(sem nome)')}</b> <small>${esc(RXT[r.type])}${r.asker && r.name ? ' · ' + esc(r.name) : ''} · ${esc(RXS[r.status])}${n ? '' : ' · sem número: escolhes o contacto no WhatsApp'}</small></span></label>`; }).join('')}
+    <div class="btns" style="margin:10px 0"><button type="button" class="chip on" data-wat="lucky">“${esc(LUCKY)}”</button><button type="button" class="chip" data-wat="free">Mensagem livre</button></div>
+    <label class="f">Mensagem<textarea id="watxt">${esc(LUCKY)}</textarea></label></div>
+    <div class="df"><button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-pa="wago">Abrir WhatsApp</button></div>`;
+  dlg.querySelectorAll('[data-wat]').forEach((b) => b.addEventListener('click', () => {
+    dlg.querySelectorAll('[data-wat]').forEach((x) => x.classList.toggle('on', x === b));
+    const t = $('#watxt', dlg); t.value = b.dataset.wat === 'lucky' ? LUCKY : ''; t.focus();
+  }));
+  dlg._pd = { ok() {
+    const id = dlg.querySelector('input[name=wato]:checked')?.value, r = rs.find((x) => x.id === id), txt = $('#watxt', dlg).value.trim();
+    if (!txt) { ctx.toast('Escreve a mensagem'); return; }
+    const n = r ? waNumber(r.asker) : '';
+    dlg.close(); window.open(`https://wa.me/${n}?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+  } };
+  dlg.showModal();
 }
 /** Depois de guardar um pedido: oferece o lembrete com um toque. */
 function offerCal(key) { if (ctx.toastAction) ctx.toastAction('Pedido guardado.', '📅 Lembrete 1 h antes', () => addCal(key)); }
@@ -468,6 +501,8 @@ export function init(c) {
       case 'reg': { const v = flights().find((x) => x.key === id); if (v) confirmReg(v); break; }
       case 'copy': copyList(id); break;
       case 'pick': pickContact(id); break;
+      case 'wa': waDialog(id); break;
+      case 'wago': dlg._pd?.ok(); break;
       case 'cal': addCal(id); break;
       case 'mine': {
         const r = get(id); if (!r) break; const key = keyOf(r.fn, r.date);
