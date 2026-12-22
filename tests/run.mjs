@@ -242,6 +242,10 @@ assert.equal(M.typeGroup('C152'), 'C152');
   assert.equal(FTL.transition(true, true, true, 'OPO').min, 240);
   assert.equal(FTL.transition(true, false, true, 'OPO').min, 120);
   assert.equal(FTL.transition(true, true, false, 'XBB').min, 370);
+  // cl. 41.ª: fora, 11 h + chegada 13:40 (c) + 3 h de fuso (e) = 17 h; 6 zonas → mínimo 24 h
+  assert.equal(FTL.longRest({ atBase: false, tsv: 610, rep: 540, arr: 820, block: 520, zones: 5 }).min, 1020);
+  assert.equal(FTL.longRest({ atBase: false, tsv: 500, rep: 600, arr: 900, block: 400, zones: 6 }).min, 1440);
+  assert.equal(FTL.longRest({ atBase: true, tsv: 700, rep: 1200, arr: 600, block: 660, zones: 0 }).min, 720 + 180 + 180 + 180 + 720);
   assert.equal(FTL.transition(true, true, false, 'ZZZ').min, null);
   M.S.settings.transitions = {};
 }

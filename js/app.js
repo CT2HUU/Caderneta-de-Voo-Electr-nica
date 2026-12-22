@@ -259,7 +259,7 @@ function planList(q) {
   const list = rows.filter((r) => !q || r.text.toUpperCase().includes(q)).sort((a, b) => (a.date + a.sort).localeCompare(b.date + b.sort));
   if (!list.length) return `<p class="pad muted">${q ? 'Nada encontrado.' : 'Nada planeado nas escalas importadas.'}</p>`;
   // serviços planeados (PSV, repouso antes) por dia de início
-  const DB = new Map(); for (const x of FTL.analyze().list) if (!x.done || x.date > R) { if (!DB.has(x.date)) DB.set(x.date, []); DB.get(x.date).push(x); }
+  const DB = new Map(); for (const x of FTL.analyze().list) if (!x.done || x.date > R) { const k = x.legs[0]?.date || x.date; if (!DB.has(k)) DB.set(k, []); DB.get(k).push(x); } // fora da base, no dia local do 1.º voo
   for (const d of DB.keys()) if (!list.some((r) => r.date === d)) list.push({ date: d, sort: '', html: '', text: '' });
   list.sort((a, b) => (a.date + a.sort).localeCompare(b.date + b.sort));
   let html = '<p class="pad note">Tudo o que está na escala para a frente, com o PSV planeado de cada dia e o repouso entre serviços. Voos em hora local, actividades em hora de Lisboa, durações planeadas. O planeado não conta nas estatísticas nem na ANAC.</p>';
@@ -525,14 +525,16 @@ function escCalc() {
       <label class="f">Aclimatização (OM-A 7.1A)${sel('acc', [['A', 'Aclimatizado'], ['X', 'Desconhecida (7.1D)']], 'A')}</label><label class="f">Hora de Lisboa da apresentação <small>(se diferente)</small><input type="time" data-calc="lis" value="${v('lis', '')}"></label></div>
       <div id="calc1" class="calcout"></div>`)
     + card('Repouso mínimo e próximo serviço', `<div class="grid2"><label class="f">Serviço anterior${sel('pt', [['v', 'Voo'], ['s', 'Simulador'], ['t', 'Serviço de terra']], 'v')}</label><label class="f">Serviço seguinte${sel('nt', [['v', 'Voo'], ['s', 'Simulador'], ['t', 'Serviço de terra']], 'v')}</label>
-</div><label class="f">Sign-on do anterior (Lisboa)<input type="datetime-local" data-calc="ps" value="${v('ps', '')}"></label><label class="f">Calços do último voo, ou fim do serviço (Lisboa)<input type="datetime-local" data-calc="pe" value="${v('pe', '')}"></label>
+<label class="f">Voo anterior${sel('lo', [['m', 'Médio-curso'], ['l', 'Longo-curso']], 'm')}</label></div>
+      <div id="lhf" class="grid2" ${(C.lo || 'm') === 'l' ? '' : 'hidden'}><label class="f">Apresentação, hora local de partida<input type="time" data-calc="rl" value="${v('rl', '')}"></label><label class="f">Chegada a calços, hora local<input type="time" data-calc="al" value="${v('al', '')}"></label>
+      <label class="f">Maior block ininterrupto <small>(H:MM)</small><input data-calc="bk" inputmode="numeric" placeholder="ex.: 8:40" value="${v('bk', '')}"></label><label class="f">Diferença horária partida–chegada <small>(horas)</small><input type="number" step="0.5" min="0" max="14" inputmode="decimal" data-calc="zd" value="${v('zd', '0')}"></label></div><label class="f">Sign-on do anterior (Lisboa)<input type="datetime-local" data-calc="ps" value="${v('ps', '')}"></label><label class="f">Calços do último voo, ou fim do serviço (Lisboa)<input type="datetime-local" data-calc="pe" value="${v('pe', '')}"></label>
       <div class="grid2"><label class="f">Repouso${sel('rw', [['b', 'Na base'], ['f', 'Fora da base']], 'b')}</label><label class="f">Diferença horária para a base${sel('tz', [['0', 'Menos de 4 h'], ['4', '4 h ou mais']], '0')}</label>
       <label class="f">Escala do repouso, se fora <small>(IATA)</small><input data-calc="ap" maxlength="4" autocapitalize="characters" value="${v('ap', '')}" placeholder="ex.: FNC"></label></div>
       <label class="f">Dias de folga ou férias pelo meio <small>(na base; 0 se não houver)</small><input type="number" inputmode="numeric" min="0" max="30" data-calc="fd" value="${v('fd', '0')}"></label>
       <label class="f">Próximo voo planeado: saída de calços (opcional, Lisboa)<input type="datetime-local" data-calc="nx" value="${v('nx', '')}"></label>
       <label class="check"><input type="checkbox" data-calc="ins" ${C.ins ?? M.isInstructor() ? 'checked' : ''}><span>Sou instrutor (AE cl. 34.ª c) e d))</span></label>
       <div id="calc2" class="calcout"></div>`)
-    + `<div class="pad"><p class="note">Médio-curso: OM-A tabela 7.1C (7.1D se a aclimatização for desconhecida) e 7.1E (extensão de 1 h); AE cl. 35.ª pela hora de Lisboa, com o máximo de 6 h quando a apresentação fora da base é entre as 22h e as 6h (n.º 3). Longo-curso: AE cl. 43.ª pela hora local. Repouso: OM-A antes de um PSV, o maior entre 12 h na base (10 h fora) e o serviço anterior, 14 h fora com 4 h ou mais de diferença; AE cl. 34.ª, igual ao trabalho anterior se maior, com mínimo de 12 h na base antes de voo, 9 h antes de solo depois de voo, 12 h para instrutores de voo para simulador, 9 h entre solo e simulador e 11 h fora, +2 h se o anterior tocou 02:00–05:59 de Lisboa. O fim de um voo é a chegada a calços + 30 min. Calços a calços (AE cl. 24.ª): repouso mínimo + tempo de transição (na base 4 h entre voos e 2 h entre voo e solo; fora, o da tabela do ROV, que se importa em PDF e se edita em Definições). Os factores do repouso de longo-curso (cl. 41.ª) não estão na calculadora.</p>${disclaimer()}</div>`;
+    + `<div class="pad"><p class="note">Médio-curso: OM-A tabela 7.1C (7.1D se a aclimatização for desconhecida) e 7.1E (extensão de 1 h); AE cl. 35.ª pela hora de Lisboa, com o máximo de 6 h quando a apresentação fora da base é entre as 22h e as 6h (n.º 3). Longo-curso: AE cl. 43.ª pela hora local. Repouso: OM-A antes de um PSV, o maior entre 12 h na base (10 h fora) e o serviço anterior, 14 h fora com 4 h ou mais de diferença; AE cl. 34.ª, igual ao trabalho anterior se maior, com mínimo de 12 h na base antes de voo, 9 h antes de solo depois de voo, 12 h para instrutores de voo para simulador, 9 h entre solo e simulador e 11 h fora, +2 h se o anterior tocou 02:00–05:59 de Lisboa. O fim de um voo é a chegada a calços + 30 min. Calços a calços (AE cl. 24.ª): repouso mínimo + tempo de transição (na base 4 h entre voos e 2 h entre voo e solo; fora, o da tabela do ROV, que se importa em PDF e se edita em Definições). Depois de um voo de longo-curso, o AE soma ao mínimo (12 h na base, 11 h fora, ou o serviço anterior se maior) os factores da cl. 41.ª: +3 h se o serviço de voo passa 10:15, +3 h com apresentação entre as 18h e as 8h, +3 h com chegada entre as 22h e as 14h (horas locais), +12 h com block ininterrupto acima de 10 h e as horas de fuso acima de 2; com 3 ou mais zonas, no mínimo 14 h (+30 min por zona acima de 3) e 24 h com 6 ou mais.</p>${disclaimer()}</div>`;
 }
 const pmin = (t) => { const m = /^(\d\d):(\d\d)/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
 const fmtDT = (ms) => { const d = new Date(ms); return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
@@ -557,10 +559,12 @@ function calcRun() {
   const pe = pe0 + (pt === 'v' ? 30 : 0) * 6e4;
   const prevMins = ps && ps < pe ? Math.round((pe - ps) / 6e4) : 0;
   let oma = null; if (nt === 'v') { oma = Math.max(base ? 720 : 600, prevMins); if (!base && C.tz === '4') oma = Math.max(oma, 840); }
+  const lh = pt === 'v' && C.lo === 'l'; const lhf = $('#lhf'); if (lhf) lhf.hidden = C.lo !== 'l';
   let aeMin = !base ? 660 : nt === 'v' ? 720 : pt === 'v' && ins && nt === 's' ? 720 : 540;
-  let ae = Math.max(aeMin, prevMins);
+  let ae = Math.max(aeMin, prevMins), lr = null;
   const crit = ps && (pt === 'v' || pt === 's') && FTL.overlap(M.lisMs(C.ps), M.lisMs(new Date(pe).toISOString().slice(0, 16)), 'Europe/Lisbon', 120, 360) > 0;
-  if (crit) ae += 120;
+  if (lh) { const bk = /^(\d{1,2}):([0-5]\d)$/.exec((C.bk || '').trim()); lr = FTL.longRest({ atBase: base, tsv: prevMins, rep: pmin(C.rl), arr: pmin(C.al), block: bk ? +bk[1] * 60 + +bk[2] : 0, zones: Math.max(0, +C.zd || 0) }); ae = lr.min; }
+  else if (crit) ae += 120;
   const fd = base ? Math.max(0, Math.min(30, Math.floor(+C.fd || 0))) : 0;
   if (fd) { oma = null; ae = Math.max(720, prevMins) + (crit ? 120 : 0); }
   const req = Math.max(oma || 0, ae); const next = pe + req * 6e4;
@@ -575,7 +579,7 @@ function calcRun() {
     nx = `<span>Calços a calços até ao próximo</span><span>${hm(Math.max(0, c2c))}${c2cReq != null ? ' · ' + marginHTML(c2c - c2cReq) : ''}</span>`;
   }
   o2.innerHTML = `<div class="kv"><span>Fim do serviço</span><span>${fmtDT(pe)}${pt === 'v' ? ' <small>(calços + 30)</small>' : ''}</span>${prevMins ? `<span>Serviço anterior</span><span>${hm(prevMins)}</span>` : ''}
-    <span>OM-A</span><span>${oma != null ? hm(oma) : '— <small>(só antes de PSV)</small>'}</span><span>AE</span><span>${hm(ae)}${crit ? ' <small>(+2 h, cl. 34.ª n.º 2)</small>' : ''}</span>
+    <span>OM-A</span><span>${oma != null ? hm(oma) : '— <small>(só antes de PSV)</small>'}</span><span>AE</span><span>${hm(ae)}${lr ? ` <small>(${esc(lr.src)})</small>` : crit ? ' <small>(+2 h, cl. 34.ª n.º 2)</small>' : ''}</span>
     <span><b>Repouso mínimo</b></span><span><b>${hm(req)}</b></span><span>Próximo Sign-on a partir de</span><span>${fmtDT(next)}</span>
     <span>${fd ? 'Transição + folga' : 'Tempo de transição'}</span><span>${tr.min != null ? hm(tr.min) : '—'} <small>${esc(tr.src || (base ? '' : 'indique a escala'))}</small></span>
     ${c2cReq != null ? `<span><b>Calços a calços mínimo</b></span><span><b>${hm(c2cReq)}</b></span><span>${nt === 'v' ? 'Próximo voo (saída de calços)' : 'Próximo serviço'} a partir de</span><span>${fmtDT(nextC)}</span>` : ''}${nx}</div>`;
@@ -675,7 +679,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.14.3';
+const VERSION = '1.15.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {

@@ -95,6 +95,23 @@ function acclim(tdH, elapsedH) {
 }
 const mediumArea = (codes) => codes.every((c) => { const p = M.posOf(c); return !p || (p.la >= 23 && p.la <= 75 && p.lo >= -35 && p.lo <= 25); });
 
+// ---------------------------------------------------------------- repouso no longo-curso (AE PNT cl. 41.ª)
+const fmt = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+/** tsv: serviço anterior (min, da apresentação ao fim, cl. 6.ª n.º 40); rep/arr: hora local da apresentação e da chegada (min do dia);
+ *  block: maior block-time ininterrupto (min); zones: diferença horária entre partida e chegada (h). */
+export function longRest({ atBase, tsv = 0, rep = null, arr = null, block = 0, zones = 0 }) {
+  const base = atBase ? 720 : 660; let min = Math.max(base, tsv);
+  const src = [`mín. ${fmt(min)}${tsv > base ? ' igual ao serviço anterior' : ''} (cl. 25.ª n.º 2)`];
+  if (tsv > 615) { min += 180; src.push('+3 h serviço de voo > 10:15 (a)'); }
+  if (rep != null && (rep >= hhmm(18) || rep < hhmm(8))) { min += 180; src.push('+3 h apresentação 18h–8h (b)'); }
+  if (arr != null && (arr >= hhmm(22) || arr < hhmm(14))) { min += 180; src.push('+3 h chegada 22h–14h (c)'); }
+  if (block > 600) { min += 720; src.push('+12 h block > 10 h (d)'); }
+  if (zones > 2) { const x = Math.round((zones - 2) * 60); min += x; src.push(`+${fmt(x)} fuso acima de 2 h (e)`); }
+  const floor = zones >= 6 ? 1440 : zones >= 3 ? 840 + Math.floor(zones - 3) * 30 : 0;
+  if (floor > min) { min = floor; src.push(`mín. ${fmt(floor)} por ${Math.floor(zones)} zonas (n.º 2 ${zones >= 6 ? 'b), com uma noite local' : 'a)'})`); }
+  return { min, src: 'cl. 41.ª n.º 1: ' + src.join(', ') };
+}
+
 // ---------------------------------------------------------------- tempo de transição (AE PNT cl. 24.ª)
 const tmin = (v) => { const m = /^(\d{1,2}):([0-5]\d)$/.exec(String(v || '').trim()); return m ? +m[1] * 60 + +m[2] : null; };
 /** Tempo de transição entre dois serviços: na base 4 h entre voos e 2 h entre voo e solo/folga; fora, o da tabela do ROV. */
@@ -152,7 +169,12 @@ export function analyze() {
         // folga ou férias pelo meio (AE cl. 21.ª n.º 12 e cl. 24.ª n.º 4 e 5): calços + repouso + transição + folga + transição
         const pFlight = !!pOp, nFlight = !!nOp;
         let req = Math.max(720, prev.mins); const rsrc = [prev.mins > 720 ? 'igual ao serviço anterior, cl. 34.ª n.º 1' : 'cl. 25.ª n.º 2'];
-        if (prev.critRest) { req += 120; rsrc.push('+2 h cl. 34.ª n.º 2'); }
+        if (pFlight && !prev.medium) {
+          const pf = prev.legs[0], pl = prev.legs[prev.legs.length - 1];
+          const LR = longRest({ atBase: true, tsv: prev.mins, rep: minOfDay(prev.sMs, tz(pf.dep)), arr: minOfDay(pl.arrU, tz(pl.arr)),
+            block: Math.max(0, ...prev.legs.map((l) => Math.round((l.arrU - l.depU) / MIN))), zones: Math.abs(offset(tz(pf.dep), pf.depU) - offset(tz(pl.arr), pl.arrU)) / 60 });
+          req = LR.min; rsrc.splice(0, 1, LR.src);
+        } else if (prev.critRest) { req += 120; rsrc.push('+2 h cl. 34.ª n.º 2'); }
         const t1 = pFlight ? 120 : 0, t2 = nFlight ? 120 : 0, off = offDays.size * 1440;
         // a folga começa no início da hora seguinte ao fim do repouso e da transição (cl. 21.ª n.º 12)
         const fEnd = fromMs + (req + t1) * MIN, round = Math.round((Math.ceil(fEnd / H) * H - fEnd) / MIN);
@@ -161,23 +183,18 @@ export function analyze() {
         d.c2c = Math.round((toMs - fromMs) / MIN); d.c2cReq = req + t1 + round + off + t2; d.c2cShort = d.c2c < d.c2cReq;
         d.fromMs = fromMs; d.nextFlight = nFlight; d.prevFlight = pFlight; d.ap = d.legs[0]?.dep || lastPrev?.arr || '';
         if (d.c2cShort) d.flags.push('rest');
-      } else if (gap > 0 && gap < 48 * 60) {
+      } else if (gap > 0 && (gap < 48 * 60 || (!d.atBase && gap < 6 * 24 * 60))) {
         const nFlight = d.legs.length > 0, pFlight = prev.legs.length > 0;
         let oma = null;
         if (nFlight) { oma = Math.max(d.atBase ? 720 : 600, prev.mins); if (!d.atBase && prev.td >= 4) oma = Math.max(oma, 840); }
         let ae; const asrc = [];
         if (pFlight && !prev.medium) {
-          asrc.push('cl. 41.ª');
           // longo-curso (cl. 41.ª): mínimo + factores
           const pf = prev.legs[0], pl = prev.legs[prev.legs.length - 1];
-          ae = d.atBase ? 720 : 660;
-          if (prev.fdp > 615) ae += 180;
-          const rep = minOfDay(prev.sMs, tz(pf.dep)); if (rep >= hhmm(18) || rep < hhmm(8)) ae += 180;
-          const arr = minOfDay(pl.arrU, tz(pl.arr)); if (arr >= hhmm(22) || arr < hhmm(14)) ae += 180;
-          if (prev.legs.some((l) => l.arrU - l.depU > 10 * H)) ae += 720;
-          const z = Math.max(0, ...prev.legs.map((l) => Math.abs(offset(tz(l.dep), l.depU) - offset(tz(l.arr), l.arrU)) / 60));
-          if (z > 2) ae += Math.round((z - 2) * 60);
-          if (z >= 6) ae = Math.max(ae, 1440); else if (z >= 3) ae = Math.max(ae, 840 + Math.round(z - 3) * 30);
+          const z = Math.abs(offset(tz(pf.dep), pf.depU) - offset(tz(pl.arr), pl.arrU)) / 60;
+          const LR = longRest({ atBase: d.atBase, tsv: prev.mins, rep: minOfDay(prev.sMs, tz(pf.dep)), arr: minOfDay(pl.arrU, tz(pl.arr)),
+            block: Math.max(0, ...prev.legs.map((l) => Math.round((l.arrU - l.depU) / MIN))), zones: z });
+          ae = LR.min; asrc.push(LR.src);
         } else {
           const nSim = d.category === 'Simulador';
           const base = !d.atBase ? 660 : nFlight ? 720 : pFlight && instr && nSim ? 720 : 540;
