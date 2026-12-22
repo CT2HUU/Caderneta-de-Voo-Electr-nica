@@ -215,12 +215,26 @@ function psvHTML(x) {
     : `Serviço ${x.est ? '~' : ''}${hm(x.mins)}`;
   return `<div class="pr psv ${bad ? 'bad' : ''}" role="button" tabindex="0" data-act="dutyedit" data-id="${esc(x.key)}"><div><div class="r">${body}</div><div class="s">Sign-on–Sign-off ${span} (Lisboa)${x.early ? ' · early start' : ''}${x.late ? ' · late finish' : ''}${x.night ? ' · nocturno' : ''}</div></div><div class="t">${x.est ? '~' : ''}${hm(x.mins)}<small>duty</small></div></div>`;
 }
+function marginHTML(m) {
+  return m < 0 ? `<b class="bad">Falta ${hm(-m)}</b>` : m < 60 ? `<b class="warn">Margem ${hm(m).padStart(5, '0')}</b>` : `Margem ${hm(m)}`;
+}
 function restHTML(x) {
-  const r = x.rest; const where = x.atBase ? 'na base' : 'fora da base';
-  const cc = x.c2cReq != null
-    ? `<div class="s ${x.c2cShort ? 'bad' : ''}">Calços a calços ${hm(x.c2c)} de mín. ${hm(x.c2cReq)} (repouso ${hm(r.req)} + transição ${hm(x.trans.min)}) · ${x.c2cShort ? 'falta ' + hm(x.c2cReq - x.c2c) : 'margem ' + hm(x.c2c - x.c2cReq)}</div>`
-    : x.c2c != null ? `<div class="s">Calços a calços ${hm(x.c2c)}${x.trans?.src ? ' · ' + esc(x.trans.src) : ''}</div>` : '';
-  return `<div class="pr rest ${r.short || x.c2cShort ? 'bad' : ''}"><div><div class="r">Repouso ${where} ${hm(r.gap)} <small>mín. ${hm(r.req)} · ${r.short ? 'falta ' + hm(r.req - r.gap) : 'margem ' + hm(r.gap - r.req)}</small></div>${cc}<div class="s">OM-A ${r.oma != null ? hm(r.oma) : '—'}, AE ${hm(r.ae)}</div></div><div class="t"></div></div>`;
+  const r = x.rest, o = x.off; const where = x.atBase ? 'na base' : 'fora da base';
+  const lines = [];
+  if (x.c2cReq != null) {
+    const go = x.fromMs + x.c2cReq * 60000, apGo = x.nextFlight ? x.ap : (x.atBase ? '' : x.ap);
+    const parts = o ? [`repouso ${hm(o.req)}`, o.t1 && `transição ${hm(o.t1)}`, `${o.kind} ${hm(o.min)} (${plural(o.days, 'dia', 'dias')})`, o.t2 && `transição ${hm(o.t2)}`].filter(Boolean)
+      : [`repouso ${hm(r.req)}`, `transição ${hm(x.trans.min)}`];
+    lines.push(`<div class="r">${x.nextFlight ? 'Pode sair de calços' : 'Pode apresentar-se'} a partir de ${esc(FTL.localStr(go, apGo))} · ${marginHTML(x.c2c - x.c2cReq)}</div>`);
+    lines.push(`<div class="s">${x.prevFlight ? 'Calços' : 'Sign-off'} ${esc(FTL.localStr(x.fromMs, x.prevFlight ? x.ap : ''))} + ${parts.join(' + ')} = ${hm(x.c2cReq)} · ${x.prevFlight && x.nextFlight ? 'calços a calços' : 'intervalo'} ${hm(x.c2c)}</div>`);
+    if (o) lines.push(`<div class="s">${o.kind[0].toUpperCase() + o.kind.slice(1)} na base: AE cl. 21.ª n.º 12 e cl. 24.ª n.º 4 e 5</div>`);
+    else lines.push(`<div class="s">Repouso ${where} ${hm(r.gap)} (mín. ${hm(r.req)}: OM-A ${r.oma != null ? hm(r.oma) : '—'}, AE ${hm(r.ae)})${r.short ? ' · <b class="bad">falta ' + hm(r.req - r.gap) + '</b>' : ''} · transição ${esc(x.trans.src)}</div>`);
+  } else if (r) {
+    lines.push(`<div class="r">Repouso ${where} ${hm(r.gap)} <small>mín. ${hm(r.req)}</small> · ${marginHTML(r.gap - r.req)}</div>`);
+    if (x.c2c != null) lines.push(`<div class="s">Calços a calços ${hm(x.c2c)}${x.trans?.src ? ' · ' + esc(x.trans.src) : ''}</div>`);
+    lines.push(`<div class="s">OM-A ${r.oma != null ? hm(r.oma) : '—'}, AE ${hm(r.ae)}</div>`);
+  } else return '';
+  return `<div class="pr rest ${r?.short || x.c2cShort ? 'bad' : ''}"><div>${lines.join('')}</div><div class="t"></div></div>`;
 }
 const CAT_ICON = { 'Simulador': '🎮', 'Formação': '📚', 'Reunião de instrutores': '👥', 'Posicionamento': '🚌', 'Assistência': '📟', 'Férias': '🌴', 'Folga': '🏠',
   'Exame médico': '🩺', 'Medicina no trabalho': '🩺', 'Licença parental': '👶', 'Falta': '—', 'Serviço de voo': '✈︎', 'Outro': '•' };
@@ -259,7 +273,7 @@ function planList(q) {
     }
     const dr = list.filter((r) => r.date === d);
     const dd = (DB.get(d) || []);
-    const restRow = dd.filter((x) => x.rest).map((x) => restHTML(x)).join('');
+    const restRow = dd.filter((x) => x.rest || x.off).map((x) => restHTML(x)).join('');
     const psvRow = dd.map((x) => psvHTML(x)).join('');
     if (restRow) dr.unshift({ html: restRow }); if (psvRow) dr.push({ html: psvRow });
     html += `<div class="pday${d === M.addDays(R, 1) ? ' next' : ''}"><div class="d"><b>${d.slice(8)}</b><span>${wd(d)}</span></div><div class="prs">${dr.map((r) => r.html).join('')}</div></div>`;
@@ -413,7 +427,7 @@ function dutyRow(x) {
   const t = (iso) => iso.slice(11, 16);
   const fi = x.fdpInfo; const st = fi?.status;
   const fdp = fi ? `<br><small class="${['over', 'ext', 'ae'].includes(st) ? 'bad' : 'muted'}">FDP ${hm(x.fdp)}${fi.limit != null && st !== 'aug' ? ` / máx. ${hm(fi.limit)}` : ''} · ${plural(x.sectors, 'sector', 'sectores')}${st !== 'ok' ? ' · ' + FTL.STATUS_TEXT[st] : ''}</small>` : '';
-  const rest = x.rest ? `<br><small class="${x.rest.short ? 'bad' : 'muted'}">Repouso antes ${hm(x.rest.gap)} (mín. ${hm(x.rest.req)})</small>` : '';
+  const rest = (x.rest ? `<br><small class="${x.rest.short ? 'bad' : 'muted'}">Repouso antes ${hm(x.rest.gap)} (mín. ${hm(x.rest.req)})</small>` : '') + (x.c2cShort ? `<br><small class="bad">Calços a calços ${hm(x.c2c)} (mín. ${hm(x.c2cReq)})</small>` : '');
   const fl = [x.early && 'early start', x.late && 'late finish', x.night && 'nocturno', x.lnd && 'LND'].filter(Boolean);
   const other = x.flags.filter((f) => !['fdp', 'rest'].includes(f)).map((f) => FTL.FLAG_TEXT[f]);
   return `<li class="row tap" role="button" tabindex="0" data-act="dutyedit" data-id="${esc(x.key)}"><span class="n">${wd(x.date)}</span><span><b>${dm(x.date)}</b> ${esc(x.code)} <small>${esc(x.category)} · ${t(x.start)}–${x.end.slice(0, 10) !== x.date ? dm(x.end.slice(0, 10)) + ' ' : ''}${t(x.end)}${x.actual ? ' · <b class="ok">horas reais</b>' : x.est ? ' · estimado' : x.done ? ' · escala' : ' · planeado'}${fl.length ? ' · ' + fl.join(', ') : ''}</small>${fdp}${rest}${other.length ? `<br><small class="bad">${other.join(' · ')}</small>` : ''}</span><span class="v">${x.est ? '~' : ''}${hm(x.mins)}</span></li>`;
@@ -514,6 +528,7 @@ function escCalc() {
 </div><label class="f">Sign-on do anterior (Lisboa)<input type="datetime-local" data-calc="ps" value="${v('ps', '')}"></label><label class="f">Calços do último voo, ou fim do serviço (Lisboa)<input type="datetime-local" data-calc="pe" value="${v('pe', '')}"></label>
       <div class="grid2"><label class="f">Repouso${sel('rw', [['b', 'Na base'], ['f', 'Fora da base']], 'b')}</label><label class="f">Diferença horária para a base${sel('tz', [['0', 'Menos de 4 h'], ['4', '4 h ou mais']], '0')}</label>
       <label class="f">Escala do repouso, se fora <small>(IATA)</small><input data-calc="ap" maxlength="4" autocapitalize="characters" value="${v('ap', '')}" placeholder="ex.: FNC"></label></div>
+      <label class="f">Dias de folga ou férias pelo meio <small>(na base; 0 se não houver)</small><input type="number" inputmode="numeric" min="0" max="30" data-calc="fd" value="${v('fd', '0')}"></label>
       <label class="f">Próximo voo planeado: saída de calços (opcional, Lisboa)<input type="datetime-local" data-calc="nx" value="${v('nx', '')}"></label>
       <label class="check"><input type="checkbox" data-calc="ins" ${C.ins ?? M.isInstructor() ? 'checked' : ''}><span>Sou instrutor (AE cl. 34.ª c) e d))</span></label>
       <div id="calc2" class="calcout"></div>`)
@@ -546,18 +561,21 @@ function calcRun() {
   let ae = Math.max(aeMin, prevMins);
   const crit = ps && (pt === 'v' || pt === 's') && FTL.overlap(M.lisMs(C.ps), M.lisMs(new Date(pe).toISOString().slice(0, 16)), 'Europe/Lisbon', 120, 360) > 0;
   if (crit) ae += 120;
+  const fd = base ? Math.max(0, Math.min(30, Math.floor(+C.fd || 0))) : 0;
+  if (fd) { oma = null; ae = Math.max(720, prevMins) + (crit ? 120 : 0); }
   const req = Math.max(oma || 0, ae); const next = pe + req * 6e4;
-  const tr = FTL.transition(pt === 'v', nt === 'v', base, apt(C.ap || ''));
+  const tr = fd ? { min: (pt === 'v' ? 120 : 0) + fd * 1440 + (nt === 'v' ? 120 : 0), src: `${pt === 'v' ? '2:00 + ' : ''}${fd * 24}:00 de folga${nt === 'v' ? ' + 2:00' : ''} (cl. 21.ª n.º 12, cl. 24.ª n.º 4 e 5)` }
+    : FTL.transition(pt === 'v', nt === 'v', base, apt(C.ap || ''));
   const c2cReq = tr.min != null ? req + tr.min : null; const nextC = c2cReq != null ? pe0 + c2cReq * 6e4 : null;
   let nx = '';
   if (C.nx) {
     const n = Date.parse(C.nx + ':00Z'); const c2c = Math.round((n - pe0) / 6e4);
-    nx = `<span>Calços a calços até ao próximo</span><span class="${c2cReq != null && c2c < c2cReq ? 'bad' : 'ok'}">${hm(Math.max(0, c2c))}${c2cReq != null ? ` <small>${c2c < c2cReq ? 'falta ' + hm(c2cReq - c2c) : 'margem ' + hm(c2c - c2cReq)}</small>` : ''}</span>`;
+    nx = `<span>Calços a calços até ao próximo</span><span>${hm(Math.max(0, c2c))}${c2cReq != null ? ' · ' + marginHTML(c2c - c2cReq) : ''}</span>`;
   }
   o2.innerHTML = `<div class="kv"><span>Fim do serviço</span><span>${fmtDT(pe)}${pt === 'v' ? ' <small>(calços + 30)</small>' : ''}</span>${prevMins ? `<span>Serviço anterior</span><span>${hm(prevMins)}</span>` : ''}
     <span>OM-A</span><span>${oma != null ? hm(oma) : '— <small>(só antes de PSV)</small>'}</span><span>AE</span><span>${hm(ae)}${crit ? ' <small>(+2 h, 02–05:59)</small>' : ''}</span>
     <span><b>Repouso mínimo</b></span><span><b>${hm(req)}</b></span><span>Próximo Sign-on a partir de</span><span>${fmtDT(next)}</span>
-    <span>Tempo de transição</span><span>${tr.min != null ? hm(tr.min) : '—'} <small>${esc(tr.src || (base ? '' : 'indique a escala'))}</small></span>
+    <span>${fd ? 'Transição + folga' : 'Tempo de transição'}</span><span>${tr.min != null ? hm(tr.min) : '—'} <small>${esc(tr.src || (base ? '' : 'indique a escala'))}</small></span>
     ${c2cReq != null ? `<span><b>Calços a calços mínimo</b></span><span><b>${hm(c2cReq)}</b></span><span>${nt === 'v' ? 'Próximo voo (saída de calços)' : 'Próximo serviço'} a partir de</span><span>${fmtDT(nextC)}</span>` : ''}${nx}</div>`;
 }
 
@@ -655,7 +673,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.13.0';
+const VERSION = '1.14.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {

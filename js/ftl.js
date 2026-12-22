@@ -104,12 +104,19 @@ export function transition(prevFlight, nextFlight, atBase, airport) {
   return t != null ? { min: t, src: `${airport}, tabela do ROV${S.settings.transRev ? ' ' + S.settings.transRev : ''}` } : { min: null, src: airport ? `${airport} sem tempo de transição na tabela` : '' };
 }
 
+/** Data e hora locais de um aeroporto (ou Lisboa): 'dd/mm HH:MM'. */
+export function localStr(ms, code) {
+  const z = (code && tz(code)) || LIS; const t = new Date(ms + offset(z, ms) * MIN).toISOString();
+  return `${t.slice(8, 10)}/${t.slice(5, 7)} ${t.slice(11, 16)}`;
+}
+
 // ---------------------------------------------------------------- análise por serviço
 let AC = null;
 /** Cada serviço com FDP máximo, repouso antes, horários disruptivos e avisos. */
 export function analyze() {
   const D = M.duties(); if (AC && AC.src === D) return AC;
   const homes = homesList(); const instr = M.isInstructor();
+  const offActs = M.derived().acts.filter((a) => a.category === 'Folga' || a.category === 'Férias');
   const out = []; let rotStart = null, rotTd = 0, prev = null, extTimes = [], nightRun = [];
   for (const d0 of D) {
     const d = { ...d0, flags: [] };
@@ -132,7 +139,25 @@ export function analyze() {
     // repouso antes deste serviço
     if (prev) {
       const gap = Math.round((d.sMs - prev.eMs) / MIN);
-      if (gap > 0 && gap < 48 * 60) {
+      const pOp = [...prev.legs].reverse().find((l) => !l.self_dhc), nOp = d.legs.find((l) => !l.self_dhc);
+      const fromMs = pOp ? pOp.arrU : prev.eMs, toMs = nOp ? nOp.depU : d.sMs;
+      const pEnd = prev.end.slice(0, 10);
+      const offDays = new Set(offActs.filter((a) => a.date > pEnd && a.date < d.date).map((a) => a.date));
+      const prevHome = !lastPrev || homes.includes(lastPrev.arr);
+      // só quando a folga/férias preenche todos os dias entre os dois serviços (sem dias desconhecidos pelo meio)
+      const between = Math.round((Date.parse(d.date) - Date.parse(pEnd)) / DAY) - 1;
+      if (gap > 0 && offDays.size && offDays.size === between && prevHome) {
+        // folga ou férias pelo meio (AE cl. 21.ª n.º 12 e cl. 24.ª n.º 4 e 5): calços + repouso + transição + folga + transição
+        const pFlight = !!pOp, nFlight = !!nOp;
+        let req = Math.max(720, prev.mins);
+        if ((pFlight || prev.category === 'Simulador') && prev.crit) req += 120;
+        const t1 = pFlight ? 120 : 0, t2 = nFlight ? 120 : 0, off = offDays.size * 1440;
+        const kind = offActs.some((a) => offDays.has(a.date) && a.category === 'Férias') ? (offActs.some((a) => offDays.has(a.date) && a.category === 'Folga') ? 'folga e férias' : 'férias') : 'folga';
+        d.off = { days: offDays.size, min: off, kind, req, t1, t2 };
+        d.c2c = Math.round((toMs - fromMs) / MIN); d.c2cReq = req + t1 + off + t2; d.c2cShort = d.c2c < d.c2cReq;
+        d.fromMs = fromMs; d.nextFlight = nFlight; d.prevFlight = pFlight; d.ap = d.legs[0]?.dep || lastPrev?.arr || '';
+        if (d.c2cShort) d.flags.push('rest');
+      } else if (gap > 0 && gap < 48 * 60) {
         const nFlight = d.legs.length > 0, pFlight = prev.legs.length > 0;
         let oma = null;
         if (nFlight) { oma = Math.max(d.atBase ? 720 : 600, prev.mins); if (!d.atBase && prev.td >= 4) oma = Math.max(oma, 840); }
@@ -157,14 +182,14 @@ export function analyze() {
         const req = Math.max(oma || 0, ae);
         d.rest = { gap, req, oma, ae, short: gap < req };
         // calços a calços (AE cl. 24.ª): repouso + tempo de transição, da chegada a calços do último voo à saída do seguinte
-        const pOp = [...prev.legs].reverse().find((l) => !l.self_dhc), nOp = d.legs.find((l) => !l.self_dhc);
         const ap = d.legs[0]?.dep || lastPrev?.arr || '';
         const tr = transition(!!pOp, !!nOp, d.atBase, ap);
+        d.fromMs = fromMs; d.nextFlight = !!nOp; d.prevFlight = !!pOp; d.ap = ap;
         if ((pOp || nOp) && tr.min != null) {
-          d.c2c = Math.round(((nOp ? nOp.depU : d.sMs) - (pOp ? pOp.arrU : prev.eMs)) / MIN);
+          d.c2c = Math.round((toMs - fromMs) / MIN);
           d.c2cReq = req + tr.min; d.trans = tr; d.c2cShort = d.c2c < d.c2cReq;
         } else if (pOp && nOp) { d.c2c = Math.round((nOp.depU - pOp.arrU) / MIN); d.trans = tr; }
-        if (d.rest.short) d.flags.push('rest');
+        if (d.rest.short || d.c2cShort) d.flags.push('rest');
       }
     }
     // FDP máximo
