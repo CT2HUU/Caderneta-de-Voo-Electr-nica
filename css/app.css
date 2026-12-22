@@ -230,6 +230,20 @@ select.chip { font-size: 16px; padding: 4px 10px; }
 .pr.rest .s, .pr.psv .s { white-space: normal; }
 
 /* ---------- Pedidos (upgrades e jumpseats) ---------- */
+.toast.act { display: flex; align-items: center; gap: 10px; pointer-events: auto; }
+.toast.act button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 6px 10px; background: var(--acc); color: var(--acc-ink); cursor: pointer; white-space: nowrap; }
+.badge.pd-has { border: 2px solid var(--acc2); color: var(--ink); font-weight: 700; box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc2) 25%, transparent); }
+.pd-day { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; margin: 0 12px; padding: 10px 0; border-bottom: 4px solid var(--line); }
+.pd-day .pd-when { align-self: center; }
+.pd-day.today .pd-when b { color: var(--acc); } .pd-day.today { background: color-mix(in srgb, var(--acc) 7%, transparent); border-radius: 12px; }
+.pd-dayfl { display: grid; gap: 8px; }
+.pd-strip.inday { display: block; margin: 0; }
+.pd-strip.w72 { border-left-color: var(--acc2); }
+.pd-w72 { font-size: 12px; font-weight: 600; color: var(--acc2); margin-top: 2px; }
+.pd-resumo .row { cursor: pointer; grid-template-columns: minmax(0, 1fr) 14px; }
+.pd-resumo .row small { white-space: normal; }
+.pd-resumo .row .n { display: none; }
+.pd-resumo .row .v::after { content: "›"; color: var(--muted); }
 .pd-sum { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 4px 12px 8px; }
 .pd-acts { margin: 0 12px 12px; align-items: center; }
 .pd-acts .small { flex: 1 1 160px; }

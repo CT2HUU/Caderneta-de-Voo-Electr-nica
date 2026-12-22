@@ -145,23 +145,61 @@ function reqLi(r, a, label) {
     <div class="pd-who">${label ? `<small class="muted">${label}</small><br>` : ''}<b>${r.name ? esc(r.name) : '<i class="muted">nome por preencher</i>'}</b>${Number(r.pax) > 1 ? ` +${Number(r.pax) - 1}` : ''} ${badge}<small>${esc(RXT[r.type] || r.type)}${info ? ' · ' + esc(info) : ''}</small></div>
     <div class="pd-ctl">${sel(RXS, r.status, r.id)}<button class="x" data-pa="erx" data-id="${esc(r.id)}" title="Editar" aria-label="Editar">✎</button></div></li>`;
 }
-function strip(v, rx, big, past) {
+function strip(v, rx, big, past, inDay) {
   const rs = rx.filter((r) => r.key === v.key), a = alloc(v, rs), cap = a.cap;
   rs.sort((x, y) => (RANK[x.status] ?? 9) - (RANK[y.status] ?? 9) || (TORD[x.type] ?? 9) - (TORD[y.type] ?? 9) || ordOf(x) - ordOf(y));
   const pend = rs.filter((r) => r.status === 'pend').length, upg = a.info.UPG.used, jsOk = rs.some((r) => r.type !== 'UPG' && r.status === 'ok');
   const w = regWin(v), pr = normReg(v.reg);
   const regP = cap.ok ? `<span class="badge pd-in">✓ ${esc(cap.reg)} confirmada</span>${pr && pr !== cap.reg ? `<span class="badge">escala ${esc(pr)}</span>` : ''}` : `<span class="badge">${cap.reg ? esc(cap.reg) + ' prevista' : 'matrícula ?'}</span>`;
-  const pj = (k, l) => { const i = a.info[k]; return `<span class="badge ${i.over ? 'pd-out' : ''}">${l} ${i.used}/${i.lim ?? '?'}${!cap.ok && i.lim != null ? ' prov.' : ''}</span>`; };
+  const has = (k) => rs.some((r) => r.type === k && r.status !== 'cx' && r.status !== 'no');
+  const pj = (k, l) => { const i = a.info[k]; return `<span class="badge ${i.over ? 'pd-out' : has(k) ? 'pd-has' : ''}">${l} ${i.used}/${i.lim ?? '?'}${!cap.ok && i.lim != null ? ' prov.' : ''}</span>`; };
+  const w72 = !past && in72(v);
   const over = a.info.JSK.over || a.info.JSC.over;
   const regBtn = past ? '' : w.open ? `<button class="btn ${cap.ok ? '' : 'primary'}" data-pa="reg" data-id="${esc(v.key)}">${cap.ok ? 'Alterar matrícula' : 'Confirmar matrícula'}</button>` : `<button class="btn" disabled title="Só se confirma 45 min antes da partida">Matrícula às ${esc(w.at)}</button>`;
   const warn = over ? `<p class="note pd-warn">${cap.ok ? `Com o ${esc(cap.reg)}, os pedidos marcados “Excede” ficam de fora.` : `Com o ${esc(cap.reg || 'avião previsto')} há jumpseats aprovados a mais. A matrícula só se confirma às ${esc(w.at || '—')}.`}</p>` : jsOk && !cap.ok && w.open && !past ? '<p class="note pd-warn soft">Confirma a matrícula do dia para fechar a lista de jumpseats.</p>' : '';
-  return `<section class="card pd-strip ${big ? 'big' : ''} ${past ? 'past' : ''}">${whenCell(v)}<div class="pd-mid">${head(v)}
-    <div class="pd-badges">${regP}${pj('JSK', 'JS cockpit')}${pj('JSC', 'JS cabine')}<span class="badge">Upgrade ${upg}</span>${pend ? `<span class="badge pd-pend">${pend} por decidir</span>` : ''}${v.manual ? '<span class="badge">manual</span>' : ''}</div>
+  const live1 = rs.some((r) => r.status === 'ok' || r.status === 'pend');
+  return `<section class="card pd-strip ${big ? 'big' : ''} ${past ? 'past' : ''} ${inDay ? 'inday' : ''} ${w72 ? 'w72' : ''}">${inDay ? '' : whenCell(v)}<div class="pd-mid">${head(v)}
+    ${w72 ? '<div class="pd-w72">Nas próximas 72 h: já se pode pedir upgrade</div>' : ''}
+    <div class="pd-badges">${regP}<span class="badge ${has('UPG') ? 'pd-has' : ''}">Upgrade ${upg}</span>${pj('JSK', 'JS cockpit')}${pj('JSC', 'JS cabine')}${pend ? `<span class="badge pd-pend">${pend} por decidir</span>` : ''}${v.manual ? '<span class="badge">manual</span>' : ''}</div>
     ${warn}${v.notes ? `<p class="note">${esc(v.notes)}</p>` : ''}
     ${rs.length ? `<ul class="list pd-reqs">${rs.map((r) => reqLi(r, a)).join('')}</ul>` : ''}
-    <div class="btns"><button class="btn primary" data-pa="nrx" data-id="${esc(v.key)}">+ Pedido</button>${regBtn}${rs.some((r) => r.status === 'ok') ? `<button class="btn" data-pa="copy" data-id="${esc(v.key)}">Copiar lista</button>` : ''}<button class="btn" data-pa="ev" data-id="${esc(v.key)}">Notas</button></div>
+    <div class="btns"><button class="btn primary" data-pa="nrx" data-id="${esc(v.key)}">+ Pedido</button>${regBtn}${rs.some((r) => r.status === 'ok') ? `<button class="btn" data-pa="copy" data-id="${esc(v.key)}">Copiar lista</button>` : ''}<button class="btn" data-pa="ev" data-id="${esc(v.key)}">Notas</button>${live1 && !past ? `<button class="btn" data-pa="cal" data-id="${esc(v.key)}" title="Evento no calendário com lembrete 1 h antes da partida">📅 Lembrete</button>` : ''}</div>
   </div></section>`;
 }
+/** Voos agrupados por dia, como em Voos › Planeado: a data uma vez, hoje assinalado. */
+function dayList(list, rx, past) {
+  const t = M.todayISO(); const days = [...new Set(list.map((v) => v.date))];
+  return days.map((d) => { const o = dObj(d), n = M.daysBetween(t, d), fl = list.filter((v) => v.date === d);
+    return `<div class="pd-day ${n === 0 ? 'today' : ''} ${fl.some((v) => !past && in72(v)) ? 'w72' : ''}"><div class="pd-when ${n >= 0 && n <= 1 ? 'soon' : ''}"><b>${o.getUTCDate()}</b><span>${MO[o.getUTCMonth()]}</span><small>${n === 0 ? 'hoje' : n === 1 ? 'amanhã' : WD[o.getUTCDay()]}</small></div>
+      <div class="pd-dayfl">${fl.map((v) => strip(v, rx, false, past, true)).join('')}</div></div>`; }).join('');
+}
+/** Partida nas próximas 72 h (é quando se pode pedir upgrade). */
+function in72(v) { const d = depMs(v); if (d == null) { const n = M.daysBetween(M.todayISO(), v.date); return n >= 0 && n <= 2; } const x = d - Date.now(); return x > 0 && x <= 72 * 3600e3; }
+
+// ---------- lembrete no calendário (.ics com alarme 1 h antes da partida) ----------
+const icsT = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const icsX = (s) => String(s).replace(/\\/g, '\\\\').replace(/[,;]/g, (c) => '\\' + c).replace(/\r?\n/g, '\\n');
+export function icsOf(v, rs) {
+  const d = depMs(v); if (d == null) return null;
+  const act = rs.filter((r) => r.status === 'ok' || r.status === 'pend').sort((x, y) => (TORD[x.type] ?? 9) - (TORD[y.type] ?? 9) || ordOf(x) - ordOf(y));
+  const n = (k) => act.filter((r) => r.type === k).reduce((t, r) => t + (Number(r.pax) || 1), 0);
+  const sumTxt = [n('UPG') && `${n('UPG')} upgrade`, n('JSK') && `${n('JSK')} JS cockpit`, n('JSC') && `${n('JSC')} JS cabine`].filter(Boolean).join(', ');
+  const desc = act.map((r) => `${RXT[r.type]}: ${r.name || '(sem nome)'}${Number(r.pax) > 1 ? ' +' + (Number(r.pax) - 1) : ''} (${RXS[r.status].toLowerCase()})`).join('\n') + '\nConfirma a matrícula na app 45 min antes.';
+  const uid = 'pedidos-' + v.key.replace(/\W/g, '') + '@caderneta';
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Caderneta de Voo//Pedidos//PT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${icsT(Date.now())}`, `SEQUENCE:${Math.floor(Date.now() / 1000)}`,
+    `DTSTART:${icsT(d)}`, `DTEND:${icsT(d + 60 * 60e3)}`, `SUMMARY:${icsX(`${v.fn} ${v.dep}→${v.arr} · pedidos: ${sumTxt || '—'}`)}`, `DESCRIPTION:${icsX(desc)}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsX(`${v.fn} parte daqui a 1 h · pedidos: ${sumTxt}`)}`, 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
+}
+async function addCal(key) {
+  const v = flights().find((x) => x.key === key); if (!v) return;
+  const txt = icsOf(v, live().filter((r) => r.kind === 'rx' && r.key === key));
+  if (!txt) { ctx.toast('Este voo não tem hora de partida: não dá para criar o lembrete.'); return; }
+  const { shareOrDownload } = await import('./io.js');
+  const r = await shareOrDownload(new Blob([txt], { type: 'text/calendar' }), `pedidos-${v.fn}-${v.date}.ics`, 'text/calendar');
+  if (r !== 'cancelado') ctx.toast('Abre o ficheiro e toca em “Adicionar” no calendário. Se o voo ou os pedidos mudarem, toca outra vez em 📅 e apaga o evento antigo.', 7000);
+}
+/** Depois de guardar um pedido: oferece o lembrete com um toque. */
+function offerCal(key) { if (ctx.toastAction) ctx.toastAction('Pedido guardado.', '📅 Lembrete 1 h antes', () => addCal(key)); }
 function txCard(r, past) {
   return `<section class="card pd-strip ${past ? 'past' : ''}">${whenCell(r)}<div class="pd-mid">${head(r, true)}
     <div class="pd-badges"><span class="badge">${esc(RXT[r.type] || r.type)}${Number(r.pax) > 1 ? ' × ' + Number(r.pax) : ''}</span><span class="badge">Cmdt. ${r.cmd ? esc(r.cmd) : 'por preencher'}</span>${r.name ? `<span class="badge">${esc(r.name)}</span>` : ''}${r.pnr ? `<span class="badge">PNR ${esc(r.pnr)}</span>` : ''}${r.contact ? `<span class="badge">${esc(r.contact)}</span>` : ''}${r.src === 'print' || r.src === 'amadeus' ? '<span class="badge">upgrade autorizado</span>' : ''}</div>
@@ -214,8 +252,8 @@ export function view() {
   if (UI.sub === 'regras') body = rulesView();
   else if (UI.sub === 'hoje') body = hojeView(fl, rx, tx, t);
   else if (UI.sub === 'prox') {
-    const list = fl.filter((v) => v.date > t).sort(byDT);
-    body = list.length ? list.map((v) => strip(v, rx)).join('') : '<section class="card empty"><h2>Sem voos planeados</h2><p class="small">Importe a escala (iCal ou PDF do planeamento) em Mais › Importar. Os voos aparecem aqui com os pedidos de upgrade e jumpseat.</p></section>';
+    const list = fl.filter((v) => v.date >= t).sort(byDT);
+    body = list.length ? dayList(list, rx) : '<section class="card empty"><h2>Sem voos planeados</h2><p class="small">Importe a escala (iCal ou PDF do planeamento) em Mais › Importar. Os voos aparecem aqui com os pedidos de upgrade e jumpseat.</p></section>';
   } else if (UI.sub === 'hist') {
     const withReq = new Set([...rx.map((r) => r.key), ...live().filter((r) => r.kind === 'voo' && (r.regOk || r.notes)).map((r) => r.key)]);
     const list = fl.filter((v) => v.date < t && withReq.has(v.key)).sort((a, b) => byDT(b, a));
@@ -272,7 +310,7 @@ async function editRx(key, r) {
   up(o, 'name', 'pnr');
   const rec = { ...(r || { id: newId('r'), kind: 'rx', key, ts: Date.now() }), ...o };
   if (rec.status === 'ok' && !rec.ord) rec.ord = Date.now();
-  await put(rec); rr();
+  await put(rec); rr(); if (rec.status === 'ok' || rec.status === 'pend') offerCal(key);
 }
 async function editTx(r) {
   const o = await form(r ? 'Editar pedido a colega' : 'Novo pedido a colega', F_TX, r || { op: 'TAP', type: 'JSK', pax: 1, status: 'sent', date: M.todayISO() }, '', !!r);
@@ -400,6 +438,7 @@ export function init(c) {
     const b = ev.target.closest('[data-pa]'); if (!b) return;
     const a = b.dataset.pa, id = b.dataset.id, dlg = ctx.dlg;
     switch (a) {
+      case 'gopd': UI.sub = 'prox'; saveUI(); location.hash = '#pedidos'; break;
       case 'sub': UI.sub = id; UI.msg = ''; saveUI(); ctx.rerender(); break;
       case 'hmore': UI.hlim = (UI.hlim || 40) + 40; ctx.rerender(); break;
       case 'fok': case 'regok': dlg._pd?.ok(); break;
@@ -412,6 +451,7 @@ export function init(c) {
       case 'ev': editVoo(flights().find((x) => x.key === id)); break;
       case 'reg': { const v = flights().find((x) => x.key === id); if (v) confirmReg(v); break; }
       case 'copy': copyList(id); break;
+      case 'cal': addCal(id); break;
       case 'mine': {
         const r = get(id); if (!r) break; const key = keyOf(r.fn, r.date);
         if (!flights().some((v) => v.key === key)) await put({ ...fx(key), id: 'v|' + key, man: { fn: r.fn, date: r.date, std: r.std || '', dep: r.dep, arr: r.arr, reg: '' } });
@@ -452,3 +492,21 @@ export function init(c) {
 }
 /** Pedidos por decidir nos voos futuros (para o número no separador). */
 export function pendingCount() { const t = M.todayISO(), fut = new Set(flights().filter((v) => v.date >= t).map((v) => v.key)); return live().filter((r) => r.kind === 'rx' && r.status === 'pend' && fut.has(r.key)).length; }
+
+/** Resumo: pedidos nos voos dos próximos 3 dias e matrículas por confirmar nesses voos. */
+export function resumoCard() {
+  const t = M.todayISO(), end = M.addDays(t, 2), fl = flights().filter((v) => v.date >= t && v.date <= end).sort(byDT);
+  const rx = live().filter((r) => r.kind === 'rx' && (r.status === 'ok' || r.status === 'pend'));
+  const rows = fl.map((v) => ({ v, rs: rx.filter((r) => r.key === v.key) })).filter((x) => x.rs.length);
+  const tx = live().filter((r) => r.kind === 'tx' && r.date >= t && r.date <= end && !['no', 'cx', 'done'].includes(r.status)).sort(byDT);
+  if (!rows.length && !tx.length) return '';
+  const now = Date.now();
+  const li = rows.map(({ v, rs }) => { const c = capOf(v), w = regWin(v), d = depMs(v), past = d != null && d < now - 30 * 60e3;
+    const n = (k) => rs.filter((r) => r.type === k).reduce((s, r) => s + (Number(r.pax) || 1), 0), pend = rs.filter((r) => r.status === 'pend').length;
+    const what = [n('UPG') && `${n('UPG')} upgrade`, n('JSK') && `${n('JSK')} JS cockpit`, n('JSC') && `${n('JSC')} JS cabine`].filter(Boolean).join(' · ');
+    const reg = c.ok ? `<span class="ok">✓ ${esc(c.reg)}</span>` : past ? '' : w.open ? '<b class="bad">confirma já a matrícula</b>' : `<span class="warn">matrícula por confirmar (a partir das ${esc(w.at)})</span>`;
+    return `<li class="row" role="button" tabindex="0" data-pa="gopd"><span class="n"></span><span><b>${esc(fmtD(v.date))} · ${esc(v.fn)} ${esc(v.dep)}→${esc(v.arr)}${v.std ? ' ' + esc(v.std) : ''}</b><small>${esc(what)}${pend ? ` · ${pend} por decidir` : ''}${reg ? ' · ' : ''}${reg}</small></span><span class="v"></span></li>`; });
+  const lt = tx.map((r) => `<li class="row" role="button" tabindex="0" data-pa="gopd"><span class="n"></span><span><b>${esc(fmtD(r.date))} · ${esc(r.fn)} ${esc(r.dep)}→${esc(r.arr)}${r.std ? ' ' + esc(r.std) : ''}</b><small>o teu pedido: ${esc(RXT[r.type] || r.type)} · ${esc(TXS[r.status] || r.status)}</small></span><span class="v"></span></li>`);
+  const nreg = rows.filter(({ v }) => { const d = depMs(v); return !capOf(v).ok && !(d != null && d < now - 30 * 60e3); }).length;
+  return `<section class="card pd-resumo"><h2>Pedidos nos próximos 3 dias${nreg ? ` <span class="badge pd-pend">${nreg} matrícula${nreg > 1 ? 's' : ''} por confirmar</span>` : ''}</h2><ul class="list">${li.join('')}${lt.join('')}</ul></section>`;
+}

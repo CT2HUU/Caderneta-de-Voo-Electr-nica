@@ -193,7 +193,10 @@ Tudo isto é indicativo, sobretudo enquanto as horas forem as da escala.
 Os voos da escala (iCal ou PDF do planeamento) com os pedidos de **upgrade** e **jumpseat** dos colegas, e os pedidos que faz a outros comandantes.
 
 - **Hoje**: os voos do dia, a hora a partir da qual se confirma a matrícula (45 min antes da partida, na hora local do aeroporto), os pedidos por decidir nos próximos 7 dias e os seus pedidos para hoje e amanhã.
-- **Próximos voos** e **Histórico**: cada voo com os pedidos, os jumpseats ocupados (cockpit e cabine) e os upgrades.
+- **Próximos voos**: agrupados por dia como em *Voos › Planeado*, com o dia de hoje assinalado. Os voos que partem nas próximas 72 h (quando já se pode pedir upgrade) têm a barra laranja e o aviso *Nas próximas 72 h*. Em cada voo: matrícula, Upgrade, JS cockpit e JS cabine; a caixa com um contorno forte indica que há pedidos desse tipo.
+- **Histórico**: os voos passados com pedidos.
+- **Lembrete no calendário**: depois de guardar um pedido aparece o botão *📅 Lembrete 1 h antes* (também em cada voo com pedidos). Cria um evento no calendário à hora de saída de calços, com alarme 1 h antes e a lista dos pedidos. No iPhone abre o ficheiro e toca em *Adicionar*. A app não consegue mudar nem apagar eventos no calendário: se o voo ou os pedidos mudarem, toca outra vez em *📅 Lembrete* e apaga o evento antigo à mão.
+- **No Resumo**, ao abrir a app, aparecem os voos dos próximos 3 dias com pedidos e as matrículas por confirmar nesses voos (só nos voos com pedidos).
 - **Aprovar é sempre possível.** A ordem de aprovação decide quem fica **Dentro** e quem **Excede** os jumpseats do avião; muda-se arrastando a pega ⠿ (ou com as setas). Até confirmar a matrícula do dia, a contagem usa a matrícula da escala e aparece como provisória.
 - **Matrícula do dia**: o botão só fica activo 45 min antes da partida. A tabela de jumpseats por matrícula (FCAP MIS-FLD/CAB) dá os lugares; matrículas fora da tabela pedem os números.
 - **Print de upgrade**: escolha o print do email *AMADEUS CMDR UPGRADE AUTHORIZED*. A app lê o texto da imagem no próprio telemóvel (a imagem não sai do dispositivo), mostra o que leu para confirmar e guarda voo, data, rota, passageiro e PNR. Se o voo está na escala fica no voo; se não, vai para **Os meus pedidos** (com o botão *É um voo meu* para assistências ou voos em folga).

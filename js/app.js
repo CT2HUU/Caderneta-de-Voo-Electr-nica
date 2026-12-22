@@ -27,6 +27,13 @@ function toast(msg, ms = 3200) {
   const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); t.textContent = msg; document.body.appendChild(t);
   setTimeout(() => t.remove(), ms);
 }
+/** Aviso com um botão (ex.: lembrete no calendário depois de guardar um pedido). */
+function toastAction(msg, label, fn, ms = 8000) {
+  const t = document.createElement('div'); t.className = 'toast act'; t.setAttribute('role', 'status');
+  t.innerHTML = `<span>${esc(msg)}</span> <button type="button">${esc(label)}</button>`; document.body.appendChild(t);
+  t.querySelector('button').addEventListener('click', () => { t.remove(); fn(); });
+  setTimeout(() => t.remove(), ms);
+}
 function applyTheme() {
   const t = S.settings.theme || 'system'; localStorage.setItem('theme', t);
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -68,7 +75,7 @@ function viewResumo() {
   const crew = M.crewRanking(p);
   const crewHTML = Object.entries(crew).map(([g, l]) => `<h3>${g}</h3>` + (l.length ? expandable('crew' + g, l.map((c, i) => `<li class="row"><span class="n">${i + 1}</span><span>${esc(c.name)} <small>${c.role} · último ${dmy(c.last)}</small></span><span class="v">${c.n}</span></li>`), 5) : '<p class="muted small">Sem dados da escala (iCal) neste período.</p>')).join('');
   const lt = M.lastTimes();
-  return `${banner()}${periodChips()}
+  return `${banner()}${PED.resumoCard()}${periodChips()}
   ${card(`${p.label} <span class="muted small">${p.id === 'all' ? '' : 'desde ' + dmy(M.addDays(p.from, 1))}</span>`, `<div class="kpis">
     ${kpi(st.flights, 'voos' + (st.fromRoster ? ` <small>(${st.fromRoster} só escala)</small>` : ''))}${st.total || !st.estTotal ? kpi(hm(st.total), 'horas de voo' + (st.estTotal ? ` <small>(+~${hm(st.estTotal)} escala)</small>` : '')) : kpi('~' + hm(st.estTotal), 'horas planeadas (escala)')}
     ${kpi(st.ldg, 'aterragens' + (st.ldgN ? ` (${st.ldgN} noite)` : '') + (st.estOps ? ` <small>· ${st.estOps} estimadas</small>` : ''))}${kpi(st.fstdN ? `${st.fstdN} <small>· ${hm(st.fstdMins)}</small>` : '0', 'sessões FSTD')}</div>
@@ -707,7 +714,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.17.1';
+const VERSION = '1.18.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
@@ -1003,7 +1010,7 @@ function embedCheck() {
 (async function init() {
   embedCheck();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
-  await M.load(); applyTheme(); PED.init({ rerender, toast, dlg }); render();
+  await M.load(); applyTheme(); PED.init({ rerender, toast, toastAction, dlg }); render();
   loadGeo().then(() => { M.setTzLookup(tzOf, airport); rerender(); }).catch(() => {}); // nomes dos aeroportos no Resumo
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
   if (location.search.includes('v=')) history.replaceState(null, '', location.pathname + location.hash);
