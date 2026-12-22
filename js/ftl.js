@@ -147,6 +147,9 @@ export function analyze() {
         }
         const req = Math.max(oma || 0, ae);
         d.rest = { gap, req, oma, ae, short: gap < req };
+        // calços a calços: chegada do último voo operado → saída do primeiro voo do serviço seguinte
+        const pOp = [...prev.legs].reverse().find((l) => !l.self_dhc), nOp = d.legs.find((l) => !l.self_dhc);
+        if (pOp && nOp) d.c2c = Math.round((nOp.depU - pOp.arrU) / MIN);
         if (d.rest.short) d.flags.push('rest');
       }
     }

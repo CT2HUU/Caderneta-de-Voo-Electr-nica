@@ -127,7 +127,7 @@ O filtro **Planeado** mostra o que vem aí: voos, destinos, folgas, férias e as
 
 A lista de voos e sessões de simulador, com pesquisa e os mesmos filtros de período. Cada linha mostra a rota, a hora UTC, o avião, as tags e os ✓.
 
-No filtro **Planeado** aparece tudo o que tens para a frente, não só os voos: simuladores, eLearning e formação, RIF, exames médicos, assistências, posicionamentos, folgas e férias. A lista está agrupada por dia: a data aparece uma vez, ao meio das actividades desse dia, e uma linha mais grossa separa cada dia do seguinte. Os voos estão em hora local e as outras actividades em hora de Lisboa.
+No filtro **Planeado** aparece tudo o que tens para a frente, não só os voos: simuladores, eLearning e formação, RIF, exames médicos, assistências, posicionamentos, folgas e férias. A lista está agrupada por dia: a data aparece uma vez, ao meio das actividades desse dia, e uma linha mais grossa separa cada dia do seguinte. Os voos estão em hora local e as outras actividades em hora de Lisboa. Por baixo de cada dia aparece o **PSV planeado** (Sign-on e Sign-off, FDP, máximo e margem, sectores) e, no início do dia, o **repouso** desde o serviço anterior: na base ou fora, o mínimo (OM-A e AE), a margem ou o que falta, e o tempo **de calços a calços** entre o último voo e o seguinte.
 
 ![Editar voo](img/07-voo-editar.png)
 
@@ -183,6 +183,8 @@ A folha *Duty* do Excel de *Exportar estatísticas* tem tudo isto.
 Tudo isto é indicativo, sobretudo enquanto as horas forem as da escala.
 
 ![Escala planeada](img/13-escala-planeado.png)
+
+**Calculadora**: PSV máximo (OM-A 7.1C/7.1D/7.1E e AE cl. 35.ª ou 43.ª) a partir da hora de apresentação e dos sectores, com os últimos calços e o fim do serviço; repouso mínimo entre voos, simuladores e serviço de terra, na base ou fora (OM-A e AE cl. 34.ª, com as regras dos instrutores e as +2 h entre as 02:00 e as 05:59), com o próximo Sign-on possível, o próximo voo possível e, se indicares o voo seguinte, o tempo de calços a calços e a margem.
 
 **Planeado**: a lista do que está escalado no futuro. Os separadores da Escala são Férias, Folgas, Assistências, Duty, Limites, Simulador, Médicos, Formação, Planeado e Feriados. Também há os separadores **Formação** (eLearning, Ground e RIF, em horas) e **Feriados** (feriados nacionais, Terça-feira de Carnaval e o feriado municipal da base, que o AE também conta: base do Porto = Maia, na segunda-feira a seguir ao 2.º domingo de julho, porque o aeroporto fica na Maia; base de Lisboa = 13 de junho. A base escolhe-se nas Definições ou é detectada pela escala. É só informativo).
 

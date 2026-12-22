@@ -207,6 +207,19 @@ function viewVoos() {
 }
 
 // Voos › Planeado: tudo o que está para a frente (voos, simuladores, formação, exames, folgas…), agrupado por dia
+function psvHTML(x) {
+  const fi = x.fdpInfo; const t = (iso) => iso.slice(11, 16);
+  const span = `${t(x.start)}–${x.end.slice(0, 10) !== x.date ? dm(x.end.slice(0, 10)) + ' ' : ''}${t(x.end)}`;
+  const bad = fi && ['over', 'ext', 'ae'].includes(fi.status);
+  const body = fi ? `PSV ${x.est ? '~' : ''}${hm(x.fdp)}${fi.limit != null && fi.status !== 'aug' ? ` de máx. ${hm(fi.limit)} <small>(margem ${hm(Math.max(0, fi.limit - x.fdp))}${fi.limit - x.fdp < 0 ? ' — excede ' + hm(x.fdp - fi.limit) : ''})</small>` : ''} · ${plural(x.sectors, 'sector', 'sectores')}`
+    : `Serviço ${x.est ? '~' : ''}${hm(x.mins)}`;
+  return `<div class="pr psv ${bad ? 'bad' : ''}" role="button" tabindex="0" data-act="dutyedit" data-id="${esc(x.key)}"><div><div class="r">${body}</div><div class="s">Sign-on–Sign-off ${span} (Lisboa)${x.early ? ' · early start' : ''}${x.late ? ' · late finish' : ''}${x.night ? ' · nocturno' : ''}</div></div><div class="t">${x.est ? '~' : ''}${hm(x.mins)}<small>duty</small></div></div>`;
+}
+function restHTML(x) {
+  const r = x.rest; const where = x.atBase ? 'na base' : 'fora da base';
+  const cc = x.c2c != null ? ` · calços a calços ${hm(x.c2c)}` : '';
+  return `<div class="pr rest ${r.short ? 'bad' : ''}"><div><div class="r">Repouso ${where} ${hm(r.gap)} <small>mín. ${hm(r.req)}</small></div><div class="s">${r.short ? `Falta ${hm(r.req - r.gap)}` : `Margem ${hm(r.gap - r.req)}`}${cc} · OM-A ${r.oma != null ? hm(r.oma) : '—'}, AE ${hm(r.ae)}</div></div><div class="t"></div></div>`;
+}
 const CAT_ICON = { 'Simulador': '🎮', 'Formação': '📚', 'Reunião de instrutores': '👥', 'Posicionamento': '🚌', 'Assistência': '📟', 'Férias': '🌴', 'Folga': '🏠',
   'Exame médico': '🩺', 'Medicina no trabalho': '🩺', 'Licença parental': '👶', 'Falta': '—', 'Serviço de voo': '✈︎', 'Outro': '•' };
 function planList(q) {
@@ -229,7 +242,11 @@ function planList(q) {
   }
   const list = rows.filter((r) => !q || r.text.toUpperCase().includes(q)).sort((a, b) => (a.date + a.sort).localeCompare(b.date + b.sort));
   if (!list.length) return `<p class="pad muted">${q ? 'Nada encontrado.' : 'Nada planeado nas escalas importadas.'}</p>`;
-  let html = '<p class="pad note">Tudo o que está na escala para a frente. Voos em hora local, actividades em hora de Lisboa, durações planeadas. O planeado não conta nas estatísticas nem na ANAC.</p>';
+  // serviços planeados (PSV, repouso antes) por dia de início
+  const DB = new Map(); for (const x of FTL.analyze().list) if (!x.done || x.date > R) { if (!DB.has(x.date)) DB.set(x.date, []); DB.get(x.date).push(x); }
+  for (const d of DB.keys()) if (!list.some((r) => r.date === d)) list.push({ date: d, sort: '', html: '', text: '' });
+  list.sort((a, b) => (a.date + a.sort).localeCompare(b.date + b.sort));
+  let html = '<p class="pad note">Tudo o que está na escala para a frente, com o PSV planeado de cada dia e o repouso entre serviços. Voos em hora local, actividades em hora de Lisboa, durações planeadas. O planeado não conta nas estatísticas nem na ANAC.</p>';
   let month = '';
   const days = [...new Set(list.map((r) => r.date))];
   for (const d of days) {
@@ -239,6 +256,10 @@ function planList(q) {
       html += `<div class="month"><span>${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</span><span>${plural(new Set(ml.map((x) => x.date)).size, 'dia', 'dias')}</span></div>`;
     }
     const dr = list.filter((r) => r.date === d);
+    const dd = (DB.get(d) || []);
+    const restRow = dd.filter((x) => x.rest).map((x) => restHTML(x)).join('');
+    const psvRow = dd.map((x) => psvHTML(x)).join('');
+    if (restRow) dr.unshift({ html: restRow }); if (psvRow) dr.push({ html: psvRow });
     html += `<div class="pday${d === M.addDays(R, 1) ? ' next' : ''}"><div class="d"><b>${d.slice(8)}</b><span>${wd(d)}</span></div><div class="prs">${dr.map((r) => r.html).join('')}</div></div>`;
   }
   return html;
@@ -360,12 +381,12 @@ async function viewMapa() {
 }
 
 // ------------------------------------------------------------------ ESCALA
-const ESC_TABS = [['ferias', 'Férias'], ['folgas', 'Folgas'], ['assist', 'Assistências'], ['duty', 'Duty'], ['ftl', 'Limites'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['plan', 'Planeado'], ['fer', 'Feriados']];
+const ESC_TABS = [['ferias', 'Férias'], ['folgas', 'Folgas'], ['assist', 'Assistências'], ['duty', 'Duty'], ['ftl', 'Limites'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['plan', 'Planeado'], ['fer', 'Feriados'], ['calc', 'Calculadora']];
 function viewEscala() {
   if (!M.hasData()) return emptyState();
   const tabs = `<div class="seg" style="padding-top:8px">${ESC_TABS.map(([k, l]) => `<button class="chip ${UI.esc === k ? 'on' : ''}" data-act="esc" data-id="${k}">${l}</button>`).join('')}</div>`;
   const noRoster = !S.roster.acts.length ? '<div class="banner"><span>Ainda não importou nenhuma escala (iCal ou XLS do PortalDOV).</span><button class="btn" data-act="import">Importar</button></div>' : '';
-  const f = { ferias: escFerias, folgas: escFolgas, ftl: escFtl, assist: escAssist, sim: escSim, med: escMed, form: escForm, duty: escDuty, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
+  const f = { calc: escCalc, ferias: escFerias, folgas: escFolgas, ftl: escFtl, assist: escAssist, sim: escSim, med: escMed, form: escForm, duty: escDuty, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
   return banner() + tabs + noRoster + f();
 }
 function yearSel(cur) {
@@ -479,6 +500,61 @@ function escForm() {
     <p class="note">Horas calculadas pelos eventos da escala (eLearning, Ground Training${M.isInstructor() ? ', RIF' : ''}). O planeado não conta.</p>`)
     + card('Últimas', `<div class="kv">${data[ps.findIndex((p) => p.id === 'all')].map((d) => `<span>${d.label}</span><span>${d.last ? dmy(d.last) : '—'}</span>`).join('')}</div>`);
 }
+// ------------------------------------------------------------------ calculadora de PSV e repouso (AE PNT e OM-A cap. 7)
+function escCalc() {
+  const C = UI.calc || {}; const v = (k, d) => esc(C[k] ?? d);
+  const sel = (k, opts, d) => `<select data-calc="${k}">${opts.map(([a, b]) => `<option value="${a}" ${(C[k] ?? d) === a ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
+  return card('PSV máximo', `<div class="grid2"><label class="f">Apresentação (hora local)<input type="time" data-calc="rep" value="${v('rep', '06:00')}"></label><label class="f">Sectores (aterragens)<input type="number" min="1" max="10" data-calc="sec" value="${v('sec', 2)}" inputmode="numeric"></label>
+      <label class="f">Operação${sel('op', [['m', 'Médio-curso'], ['l', 'Longo-curso']], 'm')}</label><label class="f">Onde começa${sel('wh', [['b', 'Na base'], ['f', 'Fora da base']], 'b')}</label>
+      <label class="f">Aclimatização (OM-A 7.1A)${sel('acc', [['A', 'Aclimatizado'], ['X', 'Desconhecida (7.1D)']], 'A')}</label><label class="f">Hora de Lisboa da apresentação <small>(se diferente)</small><input type="time" data-calc="lis" value="${v('lis', '')}"></label></div>
+      <div id="calc1" class="calcout"></div>`)
+    + card('Repouso mínimo e próximo serviço', `<div class="grid2"><label class="f">Serviço anterior${sel('pt', [['v', 'Voo'], ['s', 'Simulador'], ['t', 'Serviço de terra']], 'v')}</label><label class="f">Serviço seguinte${sel('nt', [['v', 'Voo'], ['s', 'Simulador'], ['t', 'Serviço de terra']], 'v')}</label>
+</div><label class="f">Sign-on do anterior (Lisboa)<input type="datetime-local" data-calc="ps" value="${v('ps', '')}"></label><label class="f">Calços do último voo, ou fim do serviço (Lisboa)<input type="datetime-local" data-calc="pe" value="${v('pe', '')}"></label>
+      <div class="grid2"><label class="f">Repouso${sel('rw', [['b', 'Na base'], ['f', 'Fora da base']], 'b')}</label><label class="f">Diferença horária para a base${sel('tz', [['0', 'Menos de 4 h'], ['4', '4 h ou mais']], '0')}</label>
+      <label class="f">Apresentação antes do voo (min)<input type="number" min="0" data-calc="ci" value="${v('ci', 60)}" inputmode="numeric"></label></div>
+      <label class="f">Próximo voo planeado: saída de calços (opcional, Lisboa)<input type="datetime-local" data-calc="nx" value="${v('nx', '')}"></label>
+      <label class="check"><input type="checkbox" data-calc="ins" ${C.ins ?? M.isInstructor() ? 'checked' : ''}><span>Sou instrutor (AE cl. 34.ª c) e d))</span></label>
+      <div id="calc2" class="calcout"></div>`)
+    + `<div class="pad"><p class="note">Médio-curso: OM-A tabela 7.1C (7.1D se a aclimatização for desconhecida) e 7.1E (extensão de 1 h); AE cl. 35.ª pela hora de Lisboa, com o máximo de 6 h quando a apresentação fora da base é entre as 22h e as 6h (n.º 3). Longo-curso: AE cl. 43.ª pela hora local. Repouso: OM-A antes de um PSV, o maior entre 12 h na base (10 h fora) e o serviço anterior, 14 h fora com 4 h ou mais de diferença; AE cl. 34.ª, igual ao trabalho anterior se maior, com mínimo de 12 h na base antes de voo, 9 h antes de solo depois de voo, 12 h para instrutores de voo para simulador, 9 h entre solo e simulador e 11 h fora, +2 h se o anterior tocou 02:00–05:59 de Lisboa. O fim de um voo é a chegada a calços + 30 min. Os factores do repouso de longo-curso (cl. 41.ª) não estão na calculadora.</p>${disclaimer()}</div>`;
+}
+const pmin = (t) => { const m = /^(\d\d):(\d\d)/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+const fmtDT = (ms) => { const d = new Date(ms); return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+function calcRun() {
+  const C = UI.calc || {}; const o1 = $('#calc1'), o2 = $('#calc2'); if (!o1 || !o2) return;
+  // PSV máximo
+  const rep = pmin(C.rep ?? '06:00'), sec = Math.max(1, +(C.sec ?? 2) || 1), lis = pmin(C.lis) ?? rep, op = C.op || 'm', away = (C.wh || 'b') === 'f', acc = C.acc || 'A';
+  if (rep == null) o1.innerHTML = '';
+  else {
+    const oma = FTL.omaMax(rep, sec, acc); const ext = acc === 'X' ? null : FTL.omaExt(rep, sec);
+    let ae = op === 'm' ? FTL.aeMedium(lis, sec) : FTL.aeLong(rep, sec, acc === 'A');
+    const ae6 = op === 'm' && away && (rep >= 22 * 60 || rep < 6 * 60); if (ae6) ae = Math.min(ae, 360);
+    const lim = [oma, ae].filter((x) => x != null); const max = lim.length ? Math.min(...lim) : null;
+    const end = (m) => { const t = (rep + m) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}${rep + m >= 1440 ? ' (+1)' : ''}`; };
+    o1.innerHTML = `<div class="kv"><span>OM-A</span><span>${oma != null ? hm(oma) : 'não permitido'}${ext ? ` <small>(com extensão ${hm(ext)})</small>` : ''}</span><span>AE</span><span>${ae != null ? hm(ae) : 'não permitido'}${ae6 ? ' <small>(cl. 35.ª n.º 3)</small>' : ''}</span>
+      <span><b>Máximo</b></span><span><b>${max != null ? hm(max) : '—'}</b></span>${max != null ? `<span>Últimos calços</span><span>${end(max)}</span><span>Fim do serviço</span><span>${end(max + 30)}</span>` : ''}</div>`;
+  }
+  // repouso
+  const ps = C.ps ? Date.parse(C.ps + ':00Z') : null, pe0 = C.pe ? Date.parse(C.pe + ':00Z') : null;
+  if (!pe0) { o2.innerHTML = '<p class="muted small">Indique pelo menos o fim do serviço anterior.</p>'; return; }
+  const pt = C.pt || 'v', nt = C.nt || 'v', base = (C.rw || 'b') === 'b', ins = C.ins ?? M.isInstructor();
+  const pe = pe0 + (pt === 'v' ? 30 : 0) * 6e4;
+  const prevMins = ps && ps < pe ? Math.round((pe - ps) / 6e4) : 0;
+  let oma = null; if (nt === 'v') { oma = Math.max(base ? 720 : 600, prevMins); if (!base && C.tz === '4') oma = Math.max(oma, 840); }
+  let aeMin = !base ? 660 : nt === 'v' ? 720 : pt === 'v' && ins && nt === 's' ? 720 : 540;
+  let ae = Math.max(aeMin, prevMins);
+  const crit = ps && (pt === 'v' || pt === 's') && FTL.overlap(M.lisMs(C.ps), M.lisMs(new Date(pe).toISOString().slice(0, 16)), 'Europe/Lisbon', 120, 360) > 0;
+  if (crit) ae += 120;
+  const req = Math.max(oma || 0, ae); const next = pe + req * 6e4; const ci = +(C.ci ?? 60) || 0;
+  let nx = '';
+  if (C.nx) {
+    const n = Date.parse(C.nx + ':00Z'); const gapRest = Math.round((n - ci * 6e4 - pe) / 6e4);
+    nx = `<span>Calços a calços</span><span>${hm(Math.round((n - pe0) / 6e4))}</span><span>Repouso até ao próximo</span><span class="${gapRest < req ? 'bad' : 'ok'}">${hm(Math.max(0, gapRest))} <small>${gapRest < req ? 'falta ' + hm(req - gapRest) : 'margem ' + hm(gapRest - req)}</small></span>`;
+  }
+  o2.innerHTML = `<div class="kv"><span>Fim do serviço</span><span>${fmtDT(pe)}${pt === 'v' ? ' <small>(calços + 30)</small>' : ''}</span>${prevMins ? `<span>Serviço anterior</span><span>${hm(prevMins)}</span>` : ''}
+    <span>OM-A</span><span>${oma != null ? hm(oma) : '— <small>(só antes de PSV)</small>'}</span><span>AE</span><span>${hm(ae)}${crit ? ' <small>(+2 h, 02–05:59)</small>' : ''}</span>
+    <span><b>Repouso mínimo</b></span><span><b>${hm(req)}</b></span><span>Próximo Sign-on a partir de</span><span>${fmtDT(next)}</span>${nt === 'v' ? `<span>Próximo voo a partir de</span><span>${fmtDT(next + ci * 6e4)} <small>(saída de calços)</small></span>` : ''}${nx}</div>`;
+}
+
 function escPlan() {
   const pl = M.planned();
   return card(`Planeado <span class="muted small">depois de ${dmy(M.ref())}</span>`, pl.length ? `<ul class="list">${pl.map((a) => `<li class="row"><span class="n">${wd(a.date)}</span><span><b>${dm(a.date)}</b> ${esc(a.code)} <small>${esc(a.category)}${a.detail ? ' · ' + esc(a.detail) : ''}</small></span><span class="v small">${a.start.slice(11)}</span></li>`).join('')}</ul>` : '<p class="muted">Nada planeado nas escalas importadas.</p>')
@@ -572,7 +648,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.11.0';
+const VERSION = '1.12.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
@@ -637,6 +713,7 @@ async function render() {
     const html = await fn();
     if (my !== rendering) return;
     view.innerHTML = html;
+    if (html.includes('id="calc1"')) calcRun();
     if (render.keepScroll) scrollTo(0, y);
     view.querySelectorAll('.chips .chip.on, .seg .chip.on').forEach((c) => c.parentElement.scrollLeft = c.offsetLeft - c.parentElement.clientWidth / 2 + c.clientWidth / 2);
   } catch (e) { console.error(e); view.innerHTML = `<div class="card"><h2>Erro</h2><p>${esc(e.message)}</p></div>`; }
@@ -836,6 +913,8 @@ document.addEventListener('change', async (ev) => {
   }
 });
 document.addEventListener('input', (ev) => {
+  const c = ev.target.dataset?.calc;
+  if (c) { UI.calc = { ...(UI.calc || {}), [c]: ev.target.type === 'checkbox' ? ev.target.checked : ev.target.value }; saveUI(); calcRun(); return; }
   if (ev.target.id === 'q') {
     UI.q = ev.target.value; clearTimeout(window._qt);
     window._qt = setTimeout(async () => { const pos = ev.target.selectionStart; await render(); const q = $('#q'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250);
