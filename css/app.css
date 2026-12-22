@@ -209,3 +209,15 @@ input, select, textarea { font-size: max(16px, 1rem); }
 select.chip { font-size: 16px; padding: 4px 10px; }
 :focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
 .flight:focus-visible, .row.tap:focus-visible { outline-offset: -3px; border-radius: 10px; }
+/* Voos › Planeado: um bloco por dia, data ao meio, linha grossa entre dias */
+.pday { display: grid; grid-template-columns: 46px minmax(0, 1fr); background: var(--card); border-top: 3px solid var(--line); }
+.pday .d { display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1.1; border-right: 1px solid var(--line); }
+.pday .d b { font-size: 18px; } .pday .d span { font-size: 11px; color: var(--muted); }
+.pday.next .d b { color: var(--acc); }
+.pr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--line); background: none; }
+.prs .pr:last-child { border-bottom: 0; }
+.pr.flight { cursor: pointer; }
+.pr.off .r { font-weight: 400; color: var(--muted); }
+.pr .r { font-weight: 600; } .pr .r small { font-weight: 400; color: var(--muted); }
+.pr .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr .t { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; } .pr .t small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }

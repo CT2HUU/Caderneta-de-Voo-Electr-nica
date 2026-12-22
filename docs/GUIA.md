@@ -127,6 +127,8 @@ O filtro **Planeado** mostra o que vem aí: voos, destinos, folgas, férias e as
 
 A lista de voos e sessões de simulador, com pesquisa e os mesmos filtros de período. Cada linha mostra a rota, a hora UTC, o avião, as tags e os ✓.
 
+No filtro **Planeado** aparece tudo o que tens para a frente, não só os voos: simuladores, eLearning e formação, RIF, exames médicos, assistências, posicionamentos, folgas e férias. A lista está agrupada por dia: a data aparece uma vez, ao meio das actividades desse dia, e uma linha mais grossa separa cada dia do seguinte. Os voos estão em hora local e as outras actividades em hora de Lisboa.
+
 ![Editar voo](img/07-voo-editar.png)
 
 Toca num voo para escrever **observações**, pôr **tags** (LVO, GO AROUND, MAYDAY, PANPAN, AVARIA… e as tuas, que acrescentas nas Definições) e marcar **em folga / em férias / a pedido das escalas**. Nos voos como copiloto, o PortalDOV não traz o nome do comandante: escreve-o em **Nome do comandante (PIC)** para a caderneta ANAC (o AMC1 FCL.050 pede-o). Também dá para lançar um voo manualmente.

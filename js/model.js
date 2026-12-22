@@ -632,11 +632,11 @@ export function activitySummary(p) {
 }
 export const plannedSummary = () => activitySummary(null);
 export const isCaptain = () => (S.settings.rank || 'CPT') === 'CPT';
-export function planned() {
+export function planned(withOff = false) {
   const { acts } = derived();
-  return acts.filter((a) => !a.done && a.category !== 'Folga').map((a) => {
+  return acts.filter((a) => !a.done && (withOff || a.category !== 'Folga')).map((a) => {
     const legs = S.roster.legs.filter((l) => a.flights.includes(l.flight) && l.date >= a.date && l.date <= a.end.slice(0, 10));
-    return { ...a, detail: legs.map((l) => `${l.dep}–${l.arr}`).join(' · ') || (a.events || []).map((e) => e.code).filter((v, i, x) => x.indexOf(v) === i).join(', ') };
+    return { ...a, hasLegs: legs.length > 0, detail: legs.map((l) => `${l.dep}–${l.arr}`).join(' · ') || (a.events || []).map((e) => e.code).filter((v, i, x) => x.indexOf(v) === i).join(', ') };
   });
 }
 export function holidayList() {

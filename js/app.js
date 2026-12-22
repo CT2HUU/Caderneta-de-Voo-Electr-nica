@@ -186,6 +186,7 @@ function viewVoos() {
   const lim = UI.vlim || 150;
   let html = `${banner()}<div class="search"><input type="search" id="q" placeholder="Procurar (aeroporto, matrícula, tag, nome…)" value="${esc(UI.q || '')}"><button class="btn" data-act="addflight" title="Lançar voo manualmente">+ Voo</button></div>
   <div class="seg">${[['plan', 'Planeado'], ['all', 'Todos'], ['flt', 'Voos'], ['fstd', 'Simulador'], ['tags', 'Com tags/obs.'], ['hol', 'Feriados'], ['flags', 'Folga/férias/pedido'], ['esc', 'Só escala']].map(([k, l]) => `<button class="chip ${UI.vf === k ? 'on' : ''}" data-act="vf" data-id="${k}">${l}</button>`).join('')}</div>`;
+  if (plan) return html + planList(q);
   let month = '';
   for (const i of list.slice(0, lim)) {
     const m = i.date.slice(0, 7);
@@ -202,6 +203,44 @@ function viewVoos() {
   if (plan) html = html.replace('<div class="month">', '<p class="pad note">Voos da escala ainda por fazer (horas locais, duração planeada estimada). Não contam nas estatísticas nem na ANAC.</p><div class="month">');
   if (!list.length) html += `<p class="pad muted">${plan ? 'Sem voos planeados nas escalas importadas.' : 'Nada encontrado.'}</p>`;
   if (list.length > lim) html += `<button class="more" data-act="vmore">Mostrar mais (${list.length - lim})</button>`;
+  return html;
+}
+
+// Voos › Planeado: tudo o que está para a frente (voos, simuladores, formação, exames, folgas…), agrupado por dia
+const CAT_ICON = { 'Simulador': '🎮', 'Formação': '📚', 'Reunião de instrutores': '👥', 'Posicionamento': '🚌', 'Assistência': '📟', 'Férias': '🌴', 'Folga': '🏠',
+  'Exame médico': '🩺', 'Medicina no trabalho': '🩺', 'Licença parental': '👶', 'Falta': '—', 'Serviço de voo': '✈︎', 'Outro': '•' };
+function planList(q) {
+  const R = M.ref(); const { items } = M.derived();
+  const rows = [];
+  for (const i of items.filter((x) => !x.done && x.isFlight)) {
+    rows.push({ date: i.date, sort: i.depT || '', html: `<div class="pr flight" role="button" tabindex="0" data-act="open" data-key="${esc(i.key)}"><div><div class="r">${esc(i.dep)} → ${esc(i.arr)} <small>${esc(i.flightNo || '')}</small></div><div class="s">${esc([i.reg, i.model].filter(Boolean).join(' · ')) || 'voo'}${i.holiday ? ' · ' + esc(i.holiday) : ''}</div></div><div class="t">${esc(i.depT || '')}<small>${i.sched ? '~' + hm(i.sched) : ''}</small></div></div>`,
+      text: [i.dep, i.arr, i.flightNo, i.reg, i.model, i.date, dmy(i.date)].join(' ') });
+  }
+  for (const l of S.roster.legs.filter((x) => x.self_dhc && x.date > R)) {
+    rows.push({ date: l.date, sort: l.dep_t || '', html: `<div class="pr"><div><div class="r">${esc(l.dep)} → ${esc(l.arr)} <small>${esc(l.flight || '')}</small></div><div class="s">posicionamento (DH)</div></div><div class="t">${esc(l.dep_t || '')}</div></div>`,
+      text: [l.dep, l.arr, l.flight, 'DH posicionamento', l.date, dmy(l.date)].join(' ') });
+  }
+  for (const a of M.planned(true)) {
+    if (['Serviço de voo', 'Posicionamento'].includes(a.category) && a.hasLegs) continue; // as pernas já estão na lista
+    const off = ['Folga', 'Férias'].includes(a.category);
+    const time = off ? '' : `${a.start.slice(11)}–${a.end.slice(0, 10) !== a.date ? dm(a.end.slice(0, 10)) + ' ' : ''}${a.end.slice(11)}`;
+    rows.push({ date: a.date, sort: off ? '' : a.start.slice(11), html: `<div class="pr ${off ? 'off' : ''}"><div><div class="r">${CAT_ICON[a.category] || '•'} ${esc(a.category)}${/^(simulator|simulador)$/i.test(a.code) ? '' : ` <small>${esc(a.code)}</small>`}</div>${a.detail || time ? `<div class="s">${esc([a.detail, off ? '' : time].filter(Boolean).join(' · '))}</div>` : ''}</div><div class="t">${off ? '' : esc(a.start.slice(11))}</div></div>`,
+      text: [a.category, a.code, a.detail, a.date, dmy(a.date)].join(' ') });
+  }
+  const list = rows.filter((r) => !q || r.text.toUpperCase().includes(q)).sort((a, b) => (a.date + a.sort).localeCompare(b.date + b.sort));
+  if (!list.length) return `<p class="pad muted">${q ? 'Nada encontrado.' : 'Nada planeado nas escalas importadas.'}</p>`;
+  let html = '<p class="pad note">Tudo o que está na escala para a frente. Voos em hora local, actividades em hora de Lisboa, durações planeadas. O planeado não conta nas estatísticas nem na ANAC.</p>';
+  let month = '';
+  const days = [...new Set(list.map((r) => r.date))];
+  for (const d of days) {
+    const m = d.slice(0, 7);
+    if (m !== month) {
+      month = m; const ml = list.filter((x) => x.date.startsWith(m));
+      html += `<div class="month"><span>${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}</span><span>${plural(new Set(ml.map((x) => x.date)).size, 'dia', 'dias')}</span></div>`;
+    }
+    const dr = list.filter((r) => r.date === d);
+    html += `<div class="pday${d === M.addDays(R, 1) ? ' next' : ''}"><div class="d"><b>${d.slice(8)}</b><span>${wd(d)}</span></div><div class="prs">${dr.map((r) => r.html).join('')}</div></div>`;
+  }
   return html;
 }
 
@@ -533,7 +572,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.10.1';
+const VERSION = '1.11.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
