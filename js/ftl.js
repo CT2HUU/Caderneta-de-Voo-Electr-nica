@@ -99,9 +99,9 @@ const mediumArea = (codes) => codes.every((c) => { const p = M.posOf(c); return 
 const tmin = (v) => { const m = /^(\d{1,2}):([0-5]\d)$/.exec(String(v || '').trim()); return m ? +m[1] * 60 + +m[2] : null; };
 /** Tempo de transição entre dois serviços: na base 4 h entre voos e 2 h entre voo e solo/folga; fora, o da tabela do ROV. */
 export function transition(prevFlight, nextFlight, atBase, airport) {
-  if (atBase) return prevFlight && nextFlight ? { min: 240, src: 'base, entre voos (cl. 24.ª n.º 3)' } : prevFlight || nextFlight ? { min: 120, src: 'base, voo e solo (cl. 24.ª n.º 4 e 5)' } : { min: null, src: '' };
+  if (atBase) return prevFlight && nextFlight ? { min: 240, src: 'base, entre voos (cl. 24.ª n.º 3)', ref: 'cl. 24.ª n.º 3' } : prevFlight ? { min: 120, src: 'base, voo e solo (cl. 24.ª n.º 4)', ref: 'cl. 24.ª n.º 4' } : nextFlight ? { min: 120, src: 'base, solo e voo (cl. 24.ª n.º 5)', ref: 'cl. 24.ª n.º 5' } : { min: null, src: '' };
   const t = tmin((S.settings.transitions || {})[String(airport || '').toUpperCase()]);
-  return t != null ? { min: t, src: `${airport}, tabela do ROV${S.settings.transRev ? ' ' + S.settings.transRev : ''}` } : { min: null, src: airport ? `${airport} sem tempo de transição na tabela` : '' };
+  return t != null ? { min: t, src: `${airport}, tabela do ROV${S.settings.transRev ? ' ' + S.settings.transRev : ''}`, ref: `tabela do ROV${S.settings.transRev ? ' ' + S.settings.transRev : ''}, cl. 24.ª n.º 2` } : { min: null, src: airport ? `${airport} sem tempo de transição na tabela` : '' };
 }
 
 /** Data e hora locais de um aeroporto (ou Lisboa): 'dd/mm HH:MM'. */
@@ -136,6 +136,9 @@ export function analyze() {
     d.late = eL >= hhmm(23) || eL < hhmm(2);
     d.night = overlap(d.sMs, d.eMs, LIS, hhmm(23), hhmm(6, 29)) > 0;
     d.crit = overlap(d.sMs, d.eMs, LIS, hhmm(2), hhmm(6)) > 0;
+    // +2 h de repouso (AE cl. 34.ª n.º 2): voo de calços a calços (leitura do Bruno), simulador pela sessão
+    { const ops = d.legs.filter((l) => !l.self_dhc);
+      d.critRest = ops.length ? overlap(ops[0].depU, ops[ops.length - 1].arrU, LIS, hhmm(2), hhmm(6)) > 0 : d.category === 'Simulador' && d.crit; }
     // repouso antes deste serviço
     if (prev) {
       const gap = Math.round((d.sMs - prev.eMs) / MIN);
@@ -149,11 +152,11 @@ export function analyze() {
       if (gap > 0 && offDays.size && offDays.size === between && prevHome) {
         // folga ou férias pelo meio (AE cl. 21.ª n.º 12 e cl. 24.ª n.º 4 e 5): calços + repouso + transição + folga + transição
         const pFlight = !!pOp, nFlight = !!nOp;
-        let req = Math.max(720, prev.mins);
-        if ((pFlight || prev.category === 'Simulador') && prev.crit) req += 120;
+        let req = Math.max(720, prev.mins); const rsrc = [prev.mins > 720 ? 'igual ao serviço anterior, cl. 34.ª n.º 1' : 'cl. 25.ª n.º 2'];
+        if (prev.critRest) { req += 120; rsrc.push('+2 h cl. 34.ª n.º 2'); }
         const t1 = pFlight ? 120 : 0, t2 = nFlight ? 120 : 0, off = offDays.size * 1440;
         const kind = offActs.some((a) => offDays.has(a.date) && a.category === 'Férias') ? (offActs.some((a) => offDays.has(a.date) && a.category === 'Folga') ? 'folga e férias' : 'férias') : 'folga';
-        d.off = { days: offDays.size, min: off, kind, req, t1, t2 };
+        d.off = { days: offDays.size, min: off, kind, req, t1, t2, src: rsrc.join(', ') };
         d.c2c = Math.round((toMs - fromMs) / MIN); d.c2cReq = req + t1 + off + t2; d.c2cShort = d.c2c < d.c2cReq;
         d.fromMs = fromMs; d.nextFlight = nFlight; d.prevFlight = pFlight; d.ap = d.legs[0]?.dep || lastPrev?.arr || '';
         if (d.c2cShort) d.flags.push('rest');
@@ -161,8 +164,9 @@ export function analyze() {
         const nFlight = d.legs.length > 0, pFlight = prev.legs.length > 0;
         let oma = null;
         if (nFlight) { oma = Math.max(d.atBase ? 720 : 600, prev.mins); if (!d.atBase && prev.td >= 4) oma = Math.max(oma, 840); }
-        let ae;
+        let ae; const asrc = [];
         if (pFlight && !prev.medium) {
+          asrc.push('cl. 41.ª');
           // longo-curso (cl. 41.ª): mínimo + factores
           const pf = prev.legs[0], pl = prev.legs[prev.legs.length - 1];
           ae = d.atBase ? 720 : 660;
@@ -176,11 +180,13 @@ export function analyze() {
         } else {
           const nSim = d.category === 'Simulador';
           const base = !d.atBase ? 660 : nFlight ? 720 : pFlight && instr && nSim ? 720 : 540;
+          const al = !d.atBase ? 'e)' : nFlight ? 'a)' : pFlight && instr && nSim ? 'c)' : pFlight ? 'b)' : instr ? 'd)' : '';
+          asrc.push(prev.mins > base ? 'igual ao serviço anterior, cl. 34.ª n.º 1' : `cl. 34.ª n.º 1${al ? ' ' + al : ''}`);
           ae = Math.max(base, prev.mins);
-          if ((pFlight || prev.category === 'Simulador') && prev.crit) ae += 120;
+          if (prev.critRest) { ae += 120; asrc.push('+2 h cl. 34.ª n.º 2'); }
         }
         const req = Math.max(oma || 0, ae);
-        d.rest = { gap, req, oma, ae, short: gap < req };
+        d.rest = { gap, req, oma, ae, short: gap < req, src: oma != null && oma > ae ? 'OM-A' + (prev.mins > (d.atBase ? 720 : 600) ? ', igual ao serviço anterior' : '') : asrc.join(', ') };
         // calços a calços (AE cl. 24.ª): repouso + tempo de transição, da chegada a calços do último voo à saída do seguinte
         const ap = d.legs[0]?.dep || lastPrev?.arr || '';
         const tr = transition(!!pOp, !!nOp, d.atBase, ap);
