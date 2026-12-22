@@ -159,7 +159,7 @@ function strip(v, rx, big, past, inDay) {
   const warn = over ? `<p class="note pd-warn">${cap.ok ? `Com o ${esc(cap.reg)}, os pedidos marcados “Excede” ficam de fora.` : `Com o ${esc(cap.reg || 'avião previsto')} há jumpseats aprovados a mais. A matrícula só se confirma às ${esc(w.at || '—')}.`}</p>` : jsOk && !cap.ok && w.open && !past ? '<p class="note pd-warn soft">Confirma a matrícula do dia para fechar a lista de jumpseats.</p>' : '';
   const live1 = rs.some((r) => r.status === 'ok' || r.status === 'pend');
   return `<section class="card pd-strip ${big ? 'big' : ''} ${past ? 'past' : ''} ${inDay ? 'inday' : ''} ${w72 ? 'w72' : ''}">${inDay ? '' : whenCell(v)}<div class="pd-mid">${head(v)}
-    ${w72 ? '<div class="pd-w72">Nas próximas 72 h: já se pode pedir upgrade</div>' : ''}
+    ${w72 ? '<div class="pd-w72">Já se pode pedir upgrade, está dentro da janela de 72h para o voo.</div>' : ''}
     <div class="pd-badges">${regP}<span class="badge ${has('UPG') ? 'pd-has' : ''}">Upgrade ${upg}</span>${pj('JSK', 'JS cockpit')}${pj('JSC', 'JS cabine')}${pend ? `<span class="badge pd-pend">${pend} por decidir</span>` : ''}${v.manual ? '<span class="badge">manual</span>' : ''}</div>
     ${warn}${v.notes ? `<p class="note">${esc(v.notes)}</p>` : ''}
     ${rs.length ? `<ul class="list pd-reqs">${rs.map((r) => reqLi(r, a)).join('')}</ul>` : ''}
