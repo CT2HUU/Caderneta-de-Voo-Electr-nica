@@ -27,7 +27,7 @@ App: **https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/**
 3. Outra vez **Escolher ficheiros**, agora com os ficheiros **iCal** da escala, tanto os meses voados como os que estão por voar. Se as exportações se sobrepuserem não há problema, porque os repetidos são eliminados. Nos dias do período de cada iCal, **a última importação substitui a anterior**: quando importares o realizado de um mês que antes tinhas importado como planeado, a tripulação, as horas, as trocas e os cancelamentos ficam actualizados. Na primeira escala com nomes a app pergunta se queres **guardar os nomes da tripulação** (ver *Nomes da tripulação*, em Mais).
 4. **Mais › Definições**: nome, n.º da licença, n.º da caderneta digital, **posto** (Comandante, por defeito, ou Copiloto), **qualificação de instrução** (Automático, sem TRI/TRE, TRI ou TRE) e **"Sou qualificado no Funchal"**.
 5. **Mais › Caderneta ANAC › Carregar template**: escolhe o `.xltx` da caderneta electrónica (só uma vez por dispositivo; também pode ir dentro da cópia de segurança).
-6. **Mais › Cópia de segurança › Exportar cópia** e guarda o `.json` num sítio teu (iCloud, Google Drive, email para ti próprio).
+6. **Mais › Cópia de segurança › Partilhar / exportar cópia** e guarda o `.json` num sítio teu (iCloud, Google Drive, email para ti próprio). No telemóvel abre o menu de partilha: para passar a cópia a outro dispositivo usa **AirDrop** (iPhone, iPad, Mac), **Quick Share** ou **Bluetooth** (Android; aí a cópia segue como `.txt`, com o mesmo conteúdo). No outro dispositivo guarda o ficheiro, abre a app, *Importar cópia* → escolhe o ficheiro → *Juntar*.
 
 ### iPhone e iPad: importar o iCal pelo menu Partilhar
 
@@ -54,7 +54,7 @@ Se o botão não conseguir ler a área de transferência, abre-se uma caixa: man
 3. Importa os dois em **Mais › Importar ficheiros**.
 4. Se ainda não o fizeste no fim de cada serviço, confirma as **horas reais** dos serviços do mês em *Escala › Duty* (ver abaixo).
 5. Revê em **Voos** os voos novos: observações, tags (LVO, GO AROUND, MAYDAY…) e os ✓ "em folga", "em férias" ou "a pedido".
-6. **Exporta uma cópia de segurança** (*Exportar cópia*).
+6. **Exporta uma cópia de segurança** (*Partilhar / exportar cópia*).
 7. Quando precisares de enviar à ANAC: **Mais › Caderneta ANAC › Gerar Excel ANAC** e/ou **PDF**, e assina com a Chave Móvel Digital, como dizem as instruções da caderneta electrónica.
 
 ### No fim de cada serviço de voo

@@ -679,7 +679,8 @@ async function viewMais() {
       <button class="btn block" data-act="savepre">Guardar totais</button></details>`)}
   ${card('Cópia de segurança e sincronização', `<p class="small">A cópia (.json) tem tudo: voos, escalas, observações, tags, ✓, funções no simulador e definições. Para ter o PC e o telemóvel iguais: exportar num, importar no outro (as alterações mais recentes ganham).</p>
     <label class="check"><input type="checkbox" id="bktpl" ${UI.bktpl ? 'checked' : ''}><span>Incluir o template da caderneta electrónica <small>(+0,6 MB)</small></span></label>
-    <div class="btns"><button class="btn primary" data-act="backup">Exportar cópia</button><button class="btn" data-act="restore">Importar cópia</button></div>
+    <div class="btns"><button class="btn primary" data-act="backup">Partilhar / exportar cópia</button><button class="btn" data-act="restore">Importar cópia</button></div>
+    <p class="note"><b>Entre dispositivos:</b> no telemóvel, “Partilhar” abre o menu de partilha: AirDrop (iPhone, iPad, Mac), Quick Share ou Bluetooth (Android). No Android a cópia segue como .txt, com o mesmo conteúdo. No outro dispositivo: guarda o ficheiro recebido, abre a app, toca em “Importar cópia”, escolhe o ficheiro e depois “Juntar”.</p>
     <p class="note">Última cópia exportada: ${lb ? dmy(lb.slice(0, 10)) : 'nunca'}. Guarde-a num sítio privado (iCloud, Google Drive, e-mail para si). Não a ponha no GitHub.</p>`)}
   ${card('Exportar estatísticas', `<p class="small">Excel com todos os voos (com observações, tags e ✓), escala e estatísticas por período.</p><button class="btn block" data-act="statsxlsx">Exportar Excel</button>`)}
   ${card('Definições', `<h3>Piloto</h3><label class="f">Nome<input data-set="name" value="${esc(st.name)}"></label><label class="f">N.º da licença<input data-set="licence" value="${esc(st.licence)}" placeholder="PT.FCL.…"></label>
@@ -714,7 +715,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.18.3';
+const VERSION = '1.18.4';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
@@ -887,7 +888,7 @@ document.addEventListener('click', async (ev) => {
     case 'theme': S.settings.theme = id; S.settings._t = M.stamp(); await M.save('settings'); applyTheme(); rerender(); break;
     case 'backup': {
       const { blob, name } = await IO.makeBackup(UI.bktpl);
-      const how = await IO.shareOrDownload(blob, name, 'application/json');
+      const how = await IO.shareBackup(blob, name);
       if (how !== 'cancelado') { S.meta = { ...S.meta, lastBackup: new Date().toISOString() }; await M.save('meta'); rerender(); toast('Cópia ' + how); }
       break;
     }

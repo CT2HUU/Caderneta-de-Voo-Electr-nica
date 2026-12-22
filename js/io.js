@@ -121,6 +121,21 @@ export async function shareOrDownload(blob, name, type) {
   download(blob, name); return 'descarregado';
 }
 
+/** Cópia de segurança pelo menu de partilha (AirDrop, Quick Share, Bluetooth…). O Chrome em Android não partilha .json:
+ *  nesse caso vai como .txt (o conteúdo é o mesmo e a importação reconhece-o). Sem partilha, descarrega. */
+export async function shareBackup(blob, name) {
+  if (navigator.canShare) {
+    for (const [n, t] of [[name, 'application/json'], [name.replace(/\.json$/, '.txt'), 'text/plain']]) {
+      const file = new File([blob], n, { type: t });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: n }); return 'partilhada'; } catch (e) { if (e.name === 'AbortError') return 'cancelado'; }
+        break;
+      }
+    }
+  }
+  download(blob, name); return 'descarregada';
+}
+
 const b64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 
