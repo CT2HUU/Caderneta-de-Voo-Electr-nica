@@ -136,9 +136,8 @@ export function analyze() {
     d.late = eL >= hhmm(23) || eL < hhmm(2);
     d.night = overlap(d.sMs, d.eMs, LIS, hhmm(23), hhmm(6, 29)) > 0;
     d.crit = overlap(d.sMs, d.eMs, LIS, hhmm(2), hhmm(6)) > 0;
-    // +2 h de repouso (AE cl. 34.ª n.º 2): voo de calços a calços (leitura do Bruno), simulador pela sessão
-    { const ops = d.legs.filter((l) => !l.self_dhc);
-      d.critRest = ops.length ? overlap(ops[0].depU, ops[ops.length - 1].arrU, LIS, hhmm(2), hhmm(6)) > 0 : d.category === 'Simulador' && d.crit; }
+    // +2 h de repouso (AE cl. 34.ª n.º 2): serviço de voo ou de simulador desde a apresentação (cl. 6.ª n.º 40)
+    d.critRest = (d.legs.some((l) => !l.self_dhc) || d.category === 'Simulador') && d.crit;
     // repouso antes deste serviço
     if (prev) {
       const gap = Math.round((d.sMs - prev.eMs) / MIN);
@@ -155,9 +154,11 @@ export function analyze() {
         let req = Math.max(720, prev.mins); const rsrc = [prev.mins > 720 ? 'igual ao serviço anterior, cl. 34.ª n.º 1' : 'cl. 25.ª n.º 2'];
         if (prev.critRest) { req += 120; rsrc.push('+2 h cl. 34.ª n.º 2'); }
         const t1 = pFlight ? 120 : 0, t2 = nFlight ? 120 : 0, off = offDays.size * 1440;
+        // a folga começa no início da hora seguinte ao fim do repouso e da transição (cl. 21.ª n.º 12)
+        const fEnd = fromMs + (req + t1) * MIN, round = Math.round((Math.ceil(fEnd / H) * H - fEnd) / MIN);
         const kind = offActs.some((a) => offDays.has(a.date) && a.category === 'Férias') ? (offActs.some((a) => offDays.has(a.date) && a.category === 'Folga') ? 'folga e férias' : 'férias') : 'folga';
-        d.off = { days: offDays.size, min: off, kind, req, t1, t2, src: rsrc.join(', ') };
-        d.c2c = Math.round((toMs - fromMs) / MIN); d.c2cReq = req + t1 + off + t2; d.c2cShort = d.c2c < d.c2cReq;
+        d.off = { days: offDays.size, min: off, kind, req, t1, t2, round, src: rsrc.join(', ') };
+        d.c2c = Math.round((toMs - fromMs) / MIN); d.c2cReq = req + t1 + round + off + t2; d.c2cShort = d.c2c < d.c2cReq;
         d.fromMs = fromMs; d.nextFlight = nFlight; d.prevFlight = pFlight; d.ap = d.legs[0]?.dep || lastPrev?.arr || '';
         if (d.c2cShort) d.flags.push('rest');
       } else if (gap > 0 && gap < 48 * 60) {

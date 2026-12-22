@@ -223,10 +223,11 @@ function restHTML(x) {
   const lines = [];
   if (x.c2cReq != null) {
     const go = x.fromMs + x.c2cReq * 60000, apGo = x.nextFlight ? x.ap : (x.atBase ? '' : x.ap);
-    const parts = o ? [`repouso ${hm(o.req)} (${o.src})`, o.t1 && `transição ${hm(o.t1)} (cl. 24.ª n.º 4)`, `${o.kind} ${hm(o.min)} (${plural(o.days, 'dia', 'dias')}, cl. 21.ª n.º 12)`, o.t2 && `transição ${hm(o.t2)} (cl. 24.ª n.º 5)`].filter(Boolean)
+    const parts = o ? [`repouso ${hm(o.req)} (${o.src})`, o.t1 && `transição ${hm(o.t1)} (cl. 24.ª n.º 4)`, o.round && `arredondamento ${hm(o.round)} até à hora seguinte (cl. 21.ª n.º 12)`, `${o.kind} ${hm(o.min)} (${plural(o.days, 'dia', 'dias')}, cl. 21.ª n.º 12)`, o.t2 && `transição ${hm(o.t2)} (cl. 24.ª n.º 5)`].filter(Boolean)
       : [`repouso ${hm(r.req)} (${r.src})`, `transição ${hm(x.trans.min)} (${x.trans.ref || x.trans.src})`];
     lines.push(`<div class="r">${x.nextFlight ? 'Pode sair de calços' : 'Pode apresentar-se'} a partir de ${esc(FTL.localStr(go, apGo))} · ${marginHTML(x.c2c - x.c2cReq)}</div>`);
     lines.push(`<div class="s">${x.prevFlight ? 'Calços' : 'Sign-off'} ${esc(FTL.localStr(x.fromMs, x.prevFlight ? x.ap : ''))} + ${esc(parts.join(" + "))} = ${hm(x.c2cReq)} · ${x.prevFlight && x.nextFlight ? 'calços a calços' : 'intervalo'} ${hm(x.c2c)}</div>`);
+    if (o?.round) lines.push(`<div class="s warn">Arredondado à hora seguinte (+${hm(o.round)}): a ${esc(o.kind)} começa no início da hora seguinte ao fim do repouso e da transição, AE cl. 21.ª n.º 12.</div>`);
     if (!o) lines.push(`<div class="s">Repouso ${where} ${hm(r.gap)} (mín. ${hm(r.req)}: OM-A ${r.oma != null ? hm(r.oma) : '—'}, AE ${hm(r.ae)})${r.short ? ' · <b class="bad">falta ' + hm(r.req - r.gap) + '</b>' : ''}</div>`);
   } else if (r) {
     lines.push(`<div class="r">Repouso ${where} ${hm(r.gap)} <small>mín. ${hm(r.req)}</small> · ${marginHTML(r.gap - r.req)}</div>`);
@@ -524,7 +525,7 @@ function escCalc() {
       <label class="f">Aclimatização (OM-A 7.1A)${sel('acc', [['A', 'Aclimatizado'], ['X', 'Desconhecida (7.1D)']], 'A')}</label><label class="f">Hora de Lisboa da apresentação <small>(se diferente)</small><input type="time" data-calc="lis" value="${v('lis', '')}"></label></div>
       <div id="calc1" class="calcout"></div>`)
     + card('Repouso mínimo e próximo serviço', `<div class="grid2"><label class="f">Serviço anterior${sel('pt', [['v', 'Voo'], ['s', 'Simulador'], ['t', 'Serviço de terra']], 'v')}</label><label class="f">Serviço seguinte${sel('nt', [['v', 'Voo'], ['s', 'Simulador'], ['t', 'Serviço de terra']], 'v')}</label>
-</div><label class="f">Sign-on do anterior (Lisboa)<input type="datetime-local" data-calc="ps" value="${v('ps', '')}"></label><label class="f">Saída de calços do 1.º voo (Lisboa) <small>para as +2 h da cl. 34.ª n.º 2; num simulador, o início da sessão</small><input type="datetime-local" data-calc="pb" value="${v('pb', '')}"></label><label class="f">Calços do último voo, ou fim do serviço (Lisboa)<input type="datetime-local" data-calc="pe" value="${v('pe', '')}"></label>
+</div><label class="f">Sign-on do anterior (Lisboa)<input type="datetime-local" data-calc="ps" value="${v('ps', '')}"></label><label class="f">Calços do último voo, ou fim do serviço (Lisboa)<input type="datetime-local" data-calc="pe" value="${v('pe', '')}"></label>
       <div class="grid2"><label class="f">Repouso${sel('rw', [['b', 'Na base'], ['f', 'Fora da base']], 'b')}</label><label class="f">Diferença horária para a base${sel('tz', [['0', 'Menos de 4 h'], ['4', '4 h ou mais']], '0')}</label>
       <label class="f">Escala do repouso, se fora <small>(IATA)</small><input data-calc="ap" maxlength="4" autocapitalize="characters" value="${v('ap', '')}" placeholder="ex.: FNC"></label></div>
       <label class="f">Dias de folga ou férias pelo meio <small>(na base; 0 se não houver)</small><input type="number" inputmode="numeric" min="0" max="30" data-calc="fd" value="${v('fd', '0')}"></label>
@@ -558,12 +559,14 @@ function calcRun() {
   let oma = null; if (nt === 'v') { oma = Math.max(base ? 720 : 600, prevMins); if (!base && C.tz === '4') oma = Math.max(oma, 840); }
   let aeMin = !base ? 660 : nt === 'v' ? 720 : pt === 'v' && ins && nt === 's' ? 720 : 540;
   let ae = Math.max(aeMin, prevMins);
-  const cs = C.pb || C.ps, crit = cs && (pt === 'v' || pt === 's') && FTL.overlap(M.lisMs(cs), M.lisMs(new Date(pt === 'v' ? pe0 : pe).toISOString().slice(0, 16)), 'Europe/Lisbon', 120, 360) > 0;
+  const crit = ps && (pt === 'v' || pt === 's') && FTL.overlap(M.lisMs(C.ps), M.lisMs(new Date(pe).toISOString().slice(0, 16)), 'Europe/Lisbon', 120, 360) > 0;
   if (crit) ae += 120;
   const fd = base ? Math.max(0, Math.min(30, Math.floor(+C.fd || 0))) : 0;
   if (fd) { oma = null; ae = Math.max(720, prevMins) + (crit ? 120 : 0); }
   const req = Math.max(oma || 0, ae); const next = pe + req * 6e4;
-  const tr = fd ? { min: (pt === 'v' ? 120 : 0) + fd * 1440 + (nt === 'v' ? 120 : 0), src: `${pt === 'v' ? '2:00 + ' : ''}${fd * 24}:00 de folga${nt === 'v' ? ' + 2:00' : ''} (cl. 21.ª n.º 12, cl. 24.ª n.º 4 e 5)` }
+  // folga: começa no início da hora seguinte ao fim do repouso e da transição (cl. 21.ª n.º 12); horas de Lisboa inteiras
+  const fEnd = pe0 + (req + (pt === 'v' ? 120 : 0)) * 6e4, rnd = fd ? Math.round((Math.ceil(fEnd / 36e5) * 36e5 - fEnd) / 6e4) : 0;
+  const tr = fd ? { min: (pt === 'v' ? 120 : 0) + rnd + fd * 1440 + (nt === 'v' ? 120 : 0), src: `${pt === 'v' ? '2:00 + ' : ''}${rnd ? hm(rnd) + ' de arredondamento à hora seguinte (cl. 21.ª n.º 12) + ' : ''}${fd * 24}:00 de folga${nt === 'v' ? ' + 2:00' : ''} (cl. 24.ª n.º 4 e 5)` }
     : FTL.transition(pt === 'v', nt === 'v', base, apt(C.ap || ''));
   const c2cReq = tr.min != null ? req + tr.min : null; const nextC = c2cReq != null ? pe0 + c2cReq * 6e4 : null;
   let nx = '';
@@ -672,7 +675,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.14.1';
+const VERSION = '1.14.2';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
