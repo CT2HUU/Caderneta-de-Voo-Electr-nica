@@ -1,7 +1,7 @@
 # Caderneta de Voo Electrónica
 
 App web (PWA) para pilotos: importa a **Caderneta de Voo** e as **Escalas** exportadas do PortalDOV, preenche a caderneta
-**EASA FCL.050** (template da caderneta electrónica) para a ANAC e mostra estatísticas, mapa de rotas, férias, assistências, simulador e mais.
+**EASA FCL.050** (template da caderneta electrónica) para a ANAC e mostra estatísticas, mapa de rotas, férias, assistências, simulador e mais. Gere também os pedidos de upgrade e jumpseat nos voos da escala.
 Pensada para o telemóvel; funciona também no PC e offline.
 
 **Abrir:** https://ct2huu.github.io/Caderneta-de-Voo-Electr-nica/ (no telemóvel: *Partilhar › Adicionar ao ecrã principal*).
@@ -31,7 +31,7 @@ Só voos e FSTD vão para a ANAC; RIF, exames médicos, assistências, férias e
 
 ## Desenvolvimento
 
-Sem build: HTML + módulos JS. Bibliotecas em `lib/` (SheetJS 0.18.5, Apache-2.0; JSZip 3.10.1, MIT; pdf.js 3.11.174, Apache-2.0, só carregado ao importar um PDF).
+Sem build: HTML + módulos JS. Bibliotecas em `lib/` (SheetJS 0.18.5, Apache-2.0; JSZip 3.10.1, MIT; pdf.js 3.11.174, Apache-2.0, só carregado ao importar um PDF; Tesseract.js 5.1.1 com o modelo `eng` 4.0.0_best_int, Apache-2.0, só carregado ao ler um print de upgrade — o texto é lido no dispositivo, por isso a CSP tem `'wasm-unsafe-eval'`).
 Dados geográficos em `data/` (aeroportos: airportsdata, MIT; terra: Natural Earth, domínio público).
 
 ```
