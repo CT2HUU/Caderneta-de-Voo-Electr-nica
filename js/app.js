@@ -226,7 +226,7 @@ function restHTML(x) {
     const parts = o ? [`repouso ${hm(o.req)} (${o.src})`, o.t1 && `transição ${hm(o.t1)} (cl. 24.ª n.º 4)`, o.round && `arredondamento ${hm(o.round)} até à hora seguinte (cl. 21.ª n.º 12)`, `${o.kind} ${hm(o.min)} (${plural(o.days, 'dia', 'dias')}, cl. 21.ª n.º 12)`, o.t2 && `transição ${hm(o.t2)} (cl. 24.ª n.º 5)`].filter(Boolean)
       : [`repouso ${hm(r.req)} (${r.src})`, `transição ${hm(x.trans.min)} (${x.trans.ref || x.trans.src})`];
     lines.push(`<div class="r">${x.nextFlight ? 'Pode sair de calços' : 'Pode apresentar-se'} a partir de ${esc(FTL.localStr(go, apGo))} · ${marginHTML(x.c2c - x.c2cReq)}</div>`);
-    lines.push(`<div class="s">${x.prevFlight ? 'Calços' : 'Sign-off'} ${esc(FTL.localStr(x.fromMs, x.prevFlight ? x.ap : ''))} + ${esc(parts.join(" + "))} = ${hm(x.c2cReq)} · ${x.prevFlight && x.nextFlight ? 'calços a calços' : 'intervalo'} ${hm(x.c2c)}</div>`);
+    lines.push(`<div class="s">${x.prevFlight ? 'Calços' : 'Sign-off'} ${esc(FTL.localStr(x.fromMs, x.prevFlight ? x.ap : ''))} + ${esc(parts.join(" + "))} = ${hm(x.c2cReq)} · ${x.prevFlight && x.nextFlight ? 'calços a calços planeados' : 'intervalo planeado'} ${hm(x.c2c)}</div>`);
     if (o?.round) lines.push(`<div class="s warn">Arredondado à hora seguinte (+${hm(o.round)}): a ${esc(o.kind)} começa no início da hora seguinte ao fim do repouso e da transição, AE cl. 21.ª n.º 12.</div>`);
     if (!o) lines.push(`<div class="s">Repouso ${where} ${hm(r.gap)} (mín. ${hm(r.req)}: OM-A ${r.oma != null ? hm(r.oma) : '—'}, AE ${hm(r.ae)})${r.short ? ' · <b class="bad">falta ' + hm(r.req - r.gap) + '</b>' : ''}</div>`);
   } else if (r) {
@@ -675,7 +675,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.14.2';
+const VERSION = '1.14.3';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
