@@ -112,6 +112,32 @@ export function longRest({ atBase, tsv = 0, rep = null, arr = null, block = 0, z
   return { min, src: 'cl. 41.ª n.º 1: ' + src.join(', ') };
 }
 
+// ---------------------------------------------------------------- folgas no longo-curso (AE PNT cl. 38.ª)
+/** dias + períodos críticos + conjuntos de 45° de longitude, a dividir por 2 e arredondar para cima; mínimo 2. */
+export function lhFormula(days, crit, lon) {
+  const sum = days + crit + lon; return { days, crit, lon, sum, n: Math.max(2, Math.ceil(sum / 2)) };
+}
+function lhFolgas(rot, homes) {
+  const lisDate = (ms) => new Date(ms + offset(LIS, ms) * MIN).toISOString().slice(0, 10);
+  const first = rot[0], last = rot[rot.length - 1];
+  const days = M.daysBetween(lisDate(first.sMs), lisDate(last.eMs)) + 1;
+  // períodos críticos (02:00–06:00): hora da base até 3 fusos; acima, hora da base nas primeiras 48 h e depois a hora local
+  const leftMs = first.legs[0].depU; const keys = new Set();
+  for (const d of rot) {
+    const dep = d.legs[0].dep; const zd = Math.abs(offset(tz(dep) || LIS, d.sMs) - offset(LIS, d.sMs)) / 60;
+    const z = zd > 3 && d.sMs - leftMs > 48 * H ? (tz(dep) || LIS) : LIS;
+    for (let t = d.sMs - DAY; t < d.eMs + DAY; t += DAY) {
+      const day = new Date(t + offset(z, t) * MIN).toISOString().slice(0, 10);
+      const w0 = Date.parse(day + 'T02:00:00Z') - offset(z, t) * MIN, w1 = w0 + 4 * H;
+      if (d.sMs < w1 && d.eMs > w0) keys.add(day);
+    }
+  }
+  const b = M.posOf(homes[0] || first.legs[0].dep);
+  const lonDiff = b ? Math.max(0, ...rot.flatMap((d) => d.legs.flatMap((l) => [l.dep, l.arr])).map((c) => { const p = M.posOf(c); if (!p) return 0; let x = Math.abs(p.lo - b.lo); if (x > 180) x = 360 - x; return x; })) : 0;
+  const r = lhFormula(days, keys.size, Math.floor(lonDiff / 45));
+  return { ...r, lonDeg: Math.round(lonDiff), from: lisDate(first.sMs), to: lisDate(last.eMs) };
+}
+
 // ---------------------------------------------------------------- tempo de transição (AE PNT cl. 24.ª)
 const tmin = (v) => { const m = /^(\d{1,2}):([0-5]\d)$/.exec(String(v || '').trim()); return m ? +m[1] * 60 + +m[2] : null; };
 /** Tempo de transição entre dois serviços: na base 4 h entre voos e 2 h entre voo e solo/folga; fora, o da tabela do ROV. */
@@ -259,6 +285,14 @@ export function analyze() {
       if (n7 > 3) d.flags.push('night7');
     }
     out.push(d); prev = d;
+  }
+  // folgas depois de uma rotação de longo-curso (AE cl. 38.ª)
+  let rot = null;
+  for (const d of out) {
+    if (!d.legs.length) continue;
+    const L = d.legs;
+    if (homes.includes(L[0].dep)) rot = [d]; else if (rot) rot.push(d); else continue;
+    if (homes.includes(L[L.length - 1].arr)) { if (rot.some((x) => !x.medium)) d.lhOff = lhFolgas(rot, homes); rot = null; }
   }
   AC = { src: D, list: out };
   return AC;
@@ -467,9 +501,19 @@ export function leaveAE(year) {
     { ok: !sizes.length || Math.max(...sizes) >= 14, msg: `maior período: ${sizes.length ? Math.max(...sizes) : 0} dias (mín. 14)` },
     { ok: !sizes.length || Math.min(...sizes) >= 7, msg: `menor período: ${sizes.length ? Math.min(...sizes) : 0} dias (mín. 7)` },
   ];
+  // escolares e preferenciais (cl. 46.ª n.º 3): nunca as duas no mesmo ano; sem preferenciais, 14 dias de escolares
+  const nT = (t) => LV.filter((a) => leaveTypeOf(a.code) === t).length; const nPref = nT('Preferenciais'), nEsc = nT('Escolares');
+  rules.push({ ok: !(nPref && nEsc), msg: nPref && nEsc ? `escolares (${nEsc} d) e preferenciais (${nPref} d) no mesmo ano: não permitido (cl. 46.ª n.º 3 b))` : 'escolares e preferenciais não estão no mesmo ano (cl. 46.ª n.º 3 b))' });
+  if (!nPref) rules.push({ ok: nEsc >= 14, msg: `sem preferenciais: ${nEsc} de 14 dias de escolares` });
+  const lastOf = (t) => { const L = acts.filter((a) => a.category === 'Férias' && leaveTypeOf(a.code) === t).sort((a, b) => a.date.localeCompare(b.date));
+    const done = L.filter((a) => a.done), pl = L.filter((a) => !a.done);
+    const blk = (list, end) => { if (!list.length) return null; let i = end ? list.length - 1 : 0; const step = end ? -1 : 1; let a = list[i]; let from = a.date, to = a.date;
+      while (list[i + step] && Math.abs(M.daysBetween(list[i + step].date, list[i].date)) <= 2) { i += step; if (end) from = list[i].date; else to = list[i].date; } return { from, to, days: Math.abs(M.daysBetween(from, to)) + 1 }; };
+    return { done: blk(done, true), next: blk(pl, false) }; };
+  const last = { Preferenciais: lastOf('Preferenciais'), Escolares: lastOf('Escolares') };
   const t0 = 2009 + Math.floor((+y - 2009) / 3) * 3;
   const pref = acts.filter((a) => a.category === 'Férias' && +a.date.slice(0, 4) >= t0 && +a.date.slice(0, 4) <= t0 + 2 && leaveTypeOf(a.code) === 'Preferenciais').length;
-  return { year: y, types: [...byType.values()], ent, periods: periods.reverse(), rules, triennium: `${t0}–${t0 + 2}`, pref };
+  return { year: y, types: [...byType.values()], ent, periods: periods.reverse(), rules, triennium: `${t0}–${t0 + 2}`, pref, last };
 }
 
 // ---------------------------------------------------------------- trabalho em folga / férias (RRRGS cl. 13.ª-B)

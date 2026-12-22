@@ -236,6 +236,12 @@ function restHTML(x) {
   } else return '';
   return `<div class="pr rest ${r?.short || x.c2cShort ? 'bad' : ''}"><div>${lines.join('')}</div><div class="t"></div></div>`;
 }
+function lhOffHTML(x) {
+  const o = x.lhOff; const off = new Set(M.derived().acts.filter((a) => a.category === 'Folga').map((a) => a.date));
+  let n = 0, d = M.addDays(o.to, 1); if (!off.has(d)) d = M.addDays(d, 1); while (off.has(d)) { n++; d = M.addDays(d, 1); }
+  const bad = n < o.n;
+  return `<div class="pr rest ${bad ? 'bad' : ''}"><div><div class="r">Folgas depois da rotação de longo-curso: mín. ${plural(o.n, 'dia', 'dias')} · planeadas ${n}${bad ? ' · <b class="bad">faltam ' + (o.n - n) + '</b>' : ''}</div><div class="s">AE cl. 38.ª: ${plural(o.days, 'dia', 'dias')} de rotação (a) + ${plural(o.crit, 'período crítico', 'períodos críticos')} (b) + ${o.lon} × 45° de longitude (c, ${o.lonDeg}°) = ${o.sum} ÷ 2 → ${o.n}${o.n === 2 && Math.ceil(o.sum / 2) < 2 ? ' (mínimo 2)' : ''}</div></div><div class="t"></div></div>`;
+}
 const CAT_ICON = { 'Simulador': '🎮', 'Formação': '📚', 'Reunião de instrutores': '👥', 'Posicionamento': '🚌', 'Assistência': '📟', 'Férias': '🌴', 'Folga': '🏠',
   'Exame médico': '🩺', 'Medicina no trabalho': '🩺', 'Licença parental': '👶', 'Falta': '—', 'Serviço de voo': '✈︎', 'Outro': '•' };
 function planList(q) {
@@ -274,7 +280,7 @@ function planList(q) {
     const dr = list.filter((r) => r.date === d);
     const dd = (DB.get(d) || []);
     const restRow = dd.filter((x) => x.rest || x.off).map((x) => restHTML(x)).join('');
-    const psvRow = dd.map((x) => psvHTML(x)).join('');
+    const psvRow = dd.map((x) => psvHTML(x) + (x.lhOff ? lhOffHTML(x) : '')).join('');
     if (restRow) dr.unshift({ html: restRow }); if (psvRow) dr.push({ html: psvRow });
     html += `<div class="pday${d === M.addDays(R, 1) ? ' next' : ''}"><div class="d"><b>${d.slice(8)}</b><span>${wd(d)}</span></div><div class="prs">${dr.map((r) => r.html).join('')}</div></div>`;
   }
@@ -416,6 +422,8 @@ function escFerias() {
     <p class="note">Último dia de férias: ${L.last ? dmy(L.last) : '—'}. Direito anual editável em Mais › Definições (por defeito 42 dias).</p>`, yearSel(L.year))
     + (() => { const T = FTL.leaveAE(L.year); return card(`Férias pelo Acordo de Empresa ${L.year}`, `<table class="t"><tr><th>Tipo</th><th>Gozados</th><th>Planeados</th><th>Direito</th></tr>${T.types.map((t) => `<tr><td>${esc(t.type)}</td><td>${t.done}</td><td>${t.planned}</td><td class="small">${T.ent[t.type] || ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">—</td></tr>'}</table>
       ${T.pref ? `<p class="small">Preferenciais no triénio ${T.triennium}: ${T.pref} de 21 dias.</p>` : ''}
+      ${['Preferenciais', 'Escolares'].map((t) => { const x = T.last[t]; const f = (b) => `${dmy(b.from)}${b.to !== b.from ? ' – ' + dmy(b.to) : ''}`;
+        return `<p class="small"><b>Últimas ${t.toLowerCase()} (${t === 'Preferenciais' ? 'PLIC' : 'SLIC'}):</b> ${x.done ? f(x.done) : 'nenhuma nas escalas importadas'}${x.next ? ` · <b>planeadas:</b> ${f(x.next)}` : ''}</p>`; }).join('')}
       <h3>Regras dos períodos</h3>${T.rules.map((r) => `<div class="status ${r.ok ? '' : 'no'}"><i></i><span>${esc(r.msg)}</span></div>`).join('')}
       <h3>Períodos e pontuação</h3><ul class="list">${T.periods.map((p) => `<li class="row"><span></span><span><b>${dmy(p.from)}${p.to !== p.from ? ' – ' + dmy(p.to) : ''}</b> <small>${esc(p.types.join(', '))}${p.planned ? ' · planeado' : ''}${p.variable ? ' · variáveis não pontuam' : ''}</small><br><small>${p.quinz.map((q) => `${q.days} d na ${q.label} (${q.pts > 0 ? '+' : ''}${q.pts})`).join(' · ')}</small></span><span class="v">${plural(p.days, 'dia', 'dias')}</span></li>`).join('') || '<li class="muted small">—</li>'}</ul>
       <p class="note">AE cl. 45.ª–47.ª: 42 dias no ano civil, em até 4 períodos (o maior com pelo menos 14 dias, o menor com pelo menos 7). Pontos por quinzena: +4 julho, agosto, 1.ª de setembro e 2.ª de dezembro; +2 maio, junho, 2.ª de abril e 2.ª de setembro; −2 novembro, março, 1.ª de abril e 2.ª de fevereiro; −4 janeiro, outubro, 1.ª de fevereiro e 1.ª de dezembro. O tipo de cada código (ex.: SLIC = escolares, RLIC = remanescentes) muda-se em Definições.</p>`); })()
@@ -520,7 +528,8 @@ function escForm() {
 function escCalc() {
   const C = UI.calc || {}; const v = (k, d) => esc(C[k] ?? d);
   const sel = (k, opts, d) => `<select data-calc="${k}">${opts.map(([a, b]) => `<option value="${a}" ${(C[k] ?? d) === a ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
-  return card('PSV máximo', `<div class="grid2"><label class="f">Apresentação (hora local)<input type="time" data-calc="rep" value="${v('rep', '06:00')}"></label><label class="f">Sectores (aterragens)<input type="number" min="1" max="10" data-calc="sec" value="${v('sec', 2)}" inputmode="numeric"></label>
+  return `<div class="pad"><p class="note disclaimer"><b>Em desenvolvimento.</b> A calculadora ainda está em desenvolvimento e não dispensa a consulta dos manuais e regulamentos aplicáveis (OM-A, ROV e Acordo de Empresa).</p></div>`
+    + card('PSV máximo', `<div class="grid2"><label class="f">Apresentação (hora local)<input type="time" data-calc="rep" value="${v('rep', '06:00')}"></label><label class="f">Sectores (aterragens)<input type="number" min="1" max="10" data-calc="sec" value="${v('sec', 2)}" inputmode="numeric"></label>
       <label class="f">Operação${sel('op', [['m', 'Médio-curso'], ['l', 'Longo-curso']], 'm')}</label><label class="f">Onde começa${sel('wh', [['b', 'Na base'], ['f', 'Fora da base']], 'b')}</label>
       <label class="f">Aclimatização (OM-A 7.1A)${sel('acc', [['A', 'Aclimatizado'], ['X', 'Desconhecida (7.1D)']], 'A')}</label><label class="f">Hora de Lisboa da apresentação <small>(se diferente)</small><input type="time" data-calc="lis" value="${v('lis', '')}"></label></div>
       <div id="calc1" class="calcout"></div>`)
@@ -534,12 +543,21 @@ function escCalc() {
       <label class="f">Próximo voo planeado: saída de calços (opcional, Lisboa)<input type="datetime-local" data-calc="nx" value="${v('nx', '')}"></label>
       <label class="check"><input type="checkbox" data-calc="ins" ${C.ins ?? M.isInstructor() ? 'checked' : ''}><span>Sou instrutor (AE cl. 34.ª c) e d))</span></label>
       <div id="calc2" class="calcout"></div>`)
+    + card('Folgas depois de uma rotação de longo-curso', `<div class="grid2"><label class="f">Dias da rotação <small>(a)</small><input type="number" min="1" max="20" inputmode="numeric" data-calc="ld" value="${v('ld', '')}"></label>
+      <label class="f">Períodos críticos 02h–06h <small>(b)</small><input type="number" min="0" max="20" inputmode="numeric" data-calc="lc" value="${v('lc', '')}"></label>
+      <label class="f">Diferença de longitude para a base <small>(graus, c)</small><input type="number" min="0" max="180" inputmode="numeric" data-calc="lg" value="${v('lg', '')}"></label></div>
+      <div id="calc3" class="calcout"></div><p class="note">AE cl. 38.ª: soma dos dias de ocupação da rotação, dos períodos críticos do ritmo circadiano tocados pelos serviços de voo (hora da base até 3 fusos; acima disso, hora da base nas primeiras 48 h e depois hora local, cl. 6.ª n.º 21) e dos conjuntos inteiros de 45° de longitude entre a base e o ponto mais afastado; a dividir por 2, arredondado para cima, no mínimo 2 dias. No Planeado a app faz esta conta sozinha no fim de cada rotação de longo-curso.</p>`)
     + `<div class="pad"><p class="note">Médio-curso: OM-A tabela 7.1C (7.1D se a aclimatização for desconhecida) e 7.1E (extensão de 1 h); AE cl. 35.ª pela hora de Lisboa, com o máximo de 6 h quando a apresentação fora da base é entre as 22h e as 6h (n.º 3). Longo-curso: AE cl. 43.ª pela hora local. Repouso: OM-A antes de um PSV, o maior entre 12 h na base (10 h fora) e o serviço anterior, 14 h fora com 4 h ou mais de diferença; AE cl. 34.ª, igual ao trabalho anterior se maior, com mínimo de 12 h na base antes de voo, 9 h antes de solo depois de voo, 12 h para instrutores de voo para simulador, 9 h entre solo e simulador e 11 h fora, +2 h se o anterior tocou 02:00–05:59 de Lisboa. O fim de um voo é a chegada a calços + 30 min. Calços a calços (AE cl. 24.ª): repouso mínimo + tempo de transição (na base 4 h entre voos e 2 h entre voo e solo; fora, o da tabela do ROV, que se importa em PDF e se edita em Definições). Depois de um voo de longo-curso, o AE soma ao mínimo (12 h na base, 11 h fora, ou o serviço anterior se maior) os factores da cl. 41.ª: +3 h se o serviço de voo passa 10:15, +3 h com apresentação entre as 18h e as 8h, +3 h com chegada entre as 22h e as 14h (horas locais), +12 h com block ininterrupto acima de 10 h e as horas de fuso acima de 2; com 3 ou mais zonas, no mínimo 14 h (+30 min por zona acima de 3) e 24 h com 6 ou mais.</p>${disclaimer()}</div>`;
 }
 const pmin = (t) => { const m = /^(\d\d):(\d\d)/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
 const fmtDT = (ms) => { const d = new Date(ms); return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
 function calcRun() {
-  const C = UI.calc || {}; const o1 = $('#calc1'), o2 = $('#calc2'); if (!o1 || !o2) return;
+  const C = UI.calc || {}; const o1 = $('#calc1'), o2 = $('#calc2'), o3 = $('#calc3'); if (!o1 || !o2) return;
+  if (o3) {
+    const ld = Math.floor(+C.ld || 0), lc = Math.max(0, Math.floor(+C.lc || 0)), lg = Math.max(0, Math.min(180, +C.lg || 0));
+    if (!ld) o3.innerHTML = '<p class="muted small">Indique os dias da rotação.</p>';
+    else { const r = FTL.lhFormula(ld, lc, Math.floor(lg / 45)); o3.innerHTML = `<div class="kv"><span>Soma</span><span>${ld} + ${lc} + ${r.lon} = ${r.sum}</span><span><b>Folgas seguidas</b></span><span><b>${plural(r.n, 'dia', 'dias')}</b>${Math.ceil(r.sum / 2) < 2 ? ' <small>(mínimo 2)</small>' : ''}</span></div>`; }
+  }
   // PSV máximo
   const rep = pmin(C.rep ?? '06:00'), sec = Math.max(1, +(C.sec ?? 2) || 1), lis = pmin(C.lis) ?? rep, op = C.op || 'm', away = (C.wh || 'b') === 'f', acc = C.acc || 'A';
   if (rep == null) o1.innerHTML = '';
@@ -679,7 +697,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.15.0';
+const VERSION = '1.16.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {

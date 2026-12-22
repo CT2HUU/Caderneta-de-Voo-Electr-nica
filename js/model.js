@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS = {
   base: '', // base para o feriado municipal: '' automático | 'OPO' (Maia) | 'LIS' (Lisboa) | 'none'
   birthday: '', // dd-mm (folga de aniversário, AE cl. 21.ª n.º 11); só no dispositivo
   folgaAlt: false, // regime alternativo narrow body: até 11 dias entre folgas (AE cl. 21.ª n.º 6)
-  leaveTypes: { SLIC: 'Escolares', RLIC: 'Remanescentes' }, // código de férias → tipo do AE
+  leaveTypes: { PLIC: 'Preferenciais', SLIC: 'Escolares', RLIC: 'Remanescentes' }, // código de férias → tipo do AE
   tags: DEFAULT_TAGS,
   // a primeira regra que encaixa no código da sessão ganha
   roleRules: { REF: 'Aluno', OPC: 'Aluno', ATRAB: 'Aluno', SIMUMAD: 'Instrutor', '2O06': 'Instrutor' },
@@ -56,6 +56,7 @@ export async function load() {
   for (const k of KEYS) { const v = await db.get(k); if (v != null) S[k] = v; }
   S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...S.settings };
   sanitize(S);
+  addPLIC();
   // quem já tinha escalas com nomes antes desta opção existir já as usava assim: não se pergunta
   if (!S.settings.crewAsked && hasCrewNames()) { S.settings.crewAsked = true; await db.set('settings', S.settings); }
   // o antigo valor por defeito (40) passa a 42; um valor escolhido pelo piloto mantém-se
@@ -74,6 +75,12 @@ const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 const okRec = (r) => isObj(r) && (r.kind === 'FLT' || r.kind === 'FSTD') && /^\d{4}-\d\d-\d\d$/.test(r.date || '');
 const okAct = (a) => isObj(a) && /^\d{4}-\d\d-\d\dT/.test(a.start || '') && typeof a.code === 'string';
 /** Forma mínima de cada parte do estado; códigos de aeroporto só com letras e algarismos. */
+/** PLIC = férias preferenciais (Bruno, 22/12): acrescenta uma vez às instalações que já tinham a tabela de códigos. */
+function addPLIC() {
+  const t = S.settings.leaveTypes; if (S.settings.plicAdded || !isObj(t)) return;
+  if (!Object.keys(t).some((k) => k.toUpperCase() === 'PLIC')) t.PLIC = 'Preferenciais';
+  S.settings.plicAdded = true;
+}
 export function sanitize(d) {
   if (!isObj(d.logbook) || !Array.isArray(d.logbook.records)) d.logbook = { pre: null, preFrom: null, records: [] };
   d.logbook.records = d.logbook.records.filter(okRec).map((r) => (r.kind === 'FLT' && (r.dep !== apt(r.dep) || r.arr !== apt(r.arr)) ? { ...r, dep: apt(r.dep), arr: apt(r.arr) } : r));
@@ -692,7 +699,7 @@ export async function restore(bk, mode = 'merge') {
   const d = sanitize({ ...bk.data });
   if (S.settings.keepCrew === false && mode === 'merge') d.roster.legs = d.roster.legs.map((l) => ({ ...l, crew: l.crew.map(anonCrew) }));
   if (mode === 'replace') {
-    Object.assign(S, EMPTY(), d); S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings };
+    Object.assign(S, EMPTY(), d); S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings }; addPLIC();
   } else {
     if (d.logbook) {
       const pre = S.logbook.pre, preFrom = S.logbook.preFrom;
@@ -709,7 +716,7 @@ export async function restore(bk, mode = 'merge') {
     S.dutyActual = mergeStamped(S.dutyActual, d.dutyActual);
     S.medicals = unionBy(S.medicals, d.medicals, (m) => m.id);
     S.imports = unionBy(S.imports, d.imports, (m) => m.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
-    if ((d.settings?._t || 0) > (S.settings._t || 0)) S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings };
+    if ((d.settings?._t || 0) > (S.settings._t || 0)) { S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings }; addPLIC(); }
   }
   migrate();
   if (!S.settings.crewAsked && hasCrewNames()) S.settings.crewAsked = true;
