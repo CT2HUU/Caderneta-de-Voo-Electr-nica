@@ -46,6 +46,7 @@ const EMPTY = () => ({
   logbook: { pre: null, preFrom: null, records: [] },
   roster: { owner: null, acts: [], legs: [] },
   edits: {}, simRoles: {}, blockNames: {}, medicals: [], imports: [], dutyActual: {},
+  pedidos: {}, // upgrades e jumpseats (js/pedidos.js): id → registo com t; apagados ficam {del, t}
   settings: structuredClone(DEFAULT_SETTINGS),
   meta: { lastBackup: '', demo: false },
 });
@@ -88,7 +89,8 @@ export function sanitize(d) {
   d.roster.acts = (Array.isArray(d.roster.acts) ? d.roster.acts : []).filter(okAct).map((a) => (a.origin && a.origin !== apt(a.origin) ? { ...a, origin: apt(a.origin) } : a));
   d.roster.legs = (Array.isArray(d.roster.legs) ? d.roster.legs : []).filter(isObj)
     .map((l) => (l.dep !== apt(l.dep) || l.arr !== apt(l.arr) || !Array.isArray(l.crew) ? { ...l, dep: apt(l.dep), arr: apt(l.arr), crew: Array.isArray(l.crew) ? l.crew : [] } : l));
-  for (const k of ['edits', 'simRoles', 'blockNames', 'dutyActual']) if (!isObj(d[k])) d[k] = {};
+  for (const k of ['edits', 'simRoles', 'blockNames', 'dutyActual', 'pedidos']) if (!isObj(d[k])) d[k] = {};
+  for (const [k, v] of Object.entries(d.pedidos)) if (!isObj(v)) delete d.pedidos[k];
   for (const k of ['medicals', 'imports']) if (!Array.isArray(d[k])) d[k] = [];
   if (!isObj(d.meta)) d.meta = { lastBackup: '', demo: false };
   return d;
@@ -714,6 +716,7 @@ export async function restore(bk, mode = 'merge') {
     S.simRoles = mergeStamped(S.simRoles, d.simRoles);
     S.blockNames = mergeStamped(S.blockNames, d.blockNames);
     S.dutyActual = mergeStamped(S.dutyActual, d.dutyActual);
+    S.pedidos = mergeStamped(S.pedidos, d.pedidos);
     S.medicals = unionBy(S.medicals, d.medicals, (m) => m.id);
     S.imports = unionBy(S.imports, d.imports, (m) => m.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
     if ((d.settings?._t || 0) > (S.settings._t || 0)) { S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings }; addPLIC(); }

@@ -188,6 +188,19 @@ Tudo isto é indicativo, sobretudo enquanto as horas forem as da escala.
 
 **Planeado**: a lista do que está escalado no futuro. Os separadores da Escala são Férias, Folgas, Assistências, Duty, Limites, Simulador, Médicos, Formação, Planeado e Feriados. Também há os separadores **Formação** (eLearning, Ground e RIF, em horas) e **Feriados** (feriados nacionais, Terça-feira de Carnaval e o feriado municipal da base, que o AE também conta: base do Porto = Maia, na segunda-feira a seguir ao 2.º domingo de julho, porque o aeroporto fica na Maia; base de Lisboa = 13 de junho. A base escolhe-se nas Definições ou é detectada pela escala. É só informativo).
 
+### Pedidos (upgrades e jumpseats)
+
+Os voos da escala (iCal ou PDF do planeamento) com os pedidos de **upgrade** e **jumpseat** dos colegas, e os pedidos que faz a outros comandantes.
+
+- **Hoje**: os voos do dia, a hora a partir da qual se confirma a matrícula (45 min antes da partida, na hora local do aeroporto), os pedidos por decidir nos próximos 7 dias e os seus pedidos para hoje e amanhã.
+- **Próximos voos** e **Histórico**: cada voo com os pedidos, os jumpseats ocupados (cockpit e cabine) e os upgrades.
+- **Aprovar é sempre possível.** A ordem de aprovação decide quem fica **Dentro** e quem **Excede** os jumpseats do avião; muda-se arrastando a pega ⠿ (ou com as setas). Até confirmar a matrícula do dia, a contagem usa a matrícula da escala e aparece como provisória.
+- **Matrícula do dia**: o botão só fica activo 45 min antes da partida. A tabela de jumpseats por matrícula (FCAP MIS-FLD/CAB) dá os lugares; matrículas fora da tabela pedem os números.
+- **Print de upgrade**: escolha o print do email *AMADEUS CMDR UPGRADE AUTHORIZED*. A app lê o texto da imagem no próprio telemóvel (a imagem não sai do dispositivo), mostra o que leu para confirmar e guarda voo, data, rota, passageiro e PNR. Se o voo está na escala fica no voo; se não, vai para **Os meus pedidos** (com o botão *É um voo meu* para assistências ou voos em folga).
+- **Copiar lista**: texto com os aprovados por ordem, a matrícula e os lugares, com [EXCEDE] em quem fica de fora.
+- **Regras**: regras de ocupação dos jumpseats e a tabela por matrícula.
+- Os pedidos entram na cópia de segurança. Uma cópia da antiga app *Upgrades e Jumpseats* importa-se em *Mais › Importar*.
+
 ### Mais
 
 ![Importar e ANAC](img/14-mais-importar-anac.png)

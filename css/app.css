@@ -30,7 +30,7 @@ header.top h1 { font-size: 20px; margin: 0; flex: 1; letter-spacing: -.01em; }
 header.top .ref { font-size: 12px; color: var(--muted); }
 main { padding: 0 0 calc(var(--nav-h) + env(safe-area-inset-bottom) + 20px); max-width: 860px; margin: 0 auto; }
 
-nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(6, 1fr); background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 nav.tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: var(--nav-h); color: var(--muted); text-decoration: none; font-size: 11px; }
 nav.tabs a svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 nav.tabs a.on { color: var(--acc); font-weight: 600; }
@@ -228,3 +228,38 @@ select.chip { font-size: 16px; padding: 4px 10px; }
 .calcout { margin-top: 10px; }
 .grid2 > label.f { min-width: 0; }
 .pr.rest .s, .pr.psv .s { white-space: normal; }
+
+/* ---------- Pedidos (upgrades e jumpseats) ---------- */
+.pd-sum { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 4px 12px 8px; }
+.pd-acts { margin: 0 12px 12px; align-items: center; }
+.pd-acts .small { flex: 1 1 160px; }
+.pd-sec { font-size: 13px; margin: 16px 16px 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.pd-strip { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; border-left: 5px solid var(--acc); }
+.pd-strip.big { border-left-width: 8px; border-color: var(--acc2); box-shadow: 0 6px 22px rgba(16, 26, 43, .12); }
+.pd-strip.past { opacity: .7; }
+.pd-when { text-align: center; line-height: 1.15; padding-top: 2px; border-right: 1px dashed var(--line); padding-right: 8px; }
+.pd-when b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+.pd-when span { font-size: 12px; } .pd-when small { display: block; font-size: 11px; color: var(--muted); }
+.pd-when.soon b { color: var(--acc2); }
+.pd-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.pd-fn, .pd-rt { font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pd-t { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.pd-badges { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
+.pd-badges .badge { margin-left: 0; font-size: 11px; padding: 2px 7px; }
+.badge.pd-in { color: var(--ok); border-color: var(--ok); font-weight: 600; }
+.badge.pd-out { color: #fff; background: var(--bad); border-color: var(--bad); font-weight: 600; }
+.badge.pd-pend { color: var(--warn); border-color: var(--warn); font-weight: 600; }
+.badge.pd-pos { color: var(--ink); font-variant-numeric: tabular-nums; }
+.pd-warn { color: var(--bad); font-weight: 600; } .pd-warn.soft { color: var(--warn); font-weight: 400; }
+.pd-reqs { margin-top: 6px; border-top: 1px solid var(--line); }
+.pd-req { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.pd-req:last-child { border-bottom: 0; }
+.pd-who small { display: block; color: var(--muted); font-size: 12px; }
+.pd-ctl { display: flex; align-items: center; gap: 2px; }
+.pd-ctl select { padding: 5px 8px; }
+.pd-grip { width: 34px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: grab; touch-action: none; border-radius: 8px; }
+.pd-grip:hover { background: var(--card2); color: var(--ink); }
+.pd-req.dragging { background: var(--card2); outline: 2px dashed var(--acc2); outline-offset: -2px; border-radius: 8px; }
+select.pd-st.ok, select.pd-st.done { color: var(--ok); border-color: var(--ok); }
+select.pd-st.pend, select.pd-st.sent, select.pd-st.draft { color: var(--warn); border-color: var(--warn); }
+@media (max-width: 420px) { .pd-req { grid-template-columns: 30px minmax(0, 1fr); } .pd-ctl { grid-column: 2; } }

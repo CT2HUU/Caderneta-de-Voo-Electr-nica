@@ -7,6 +7,7 @@ import * as M from '../js/model.js';
 import * as FTL from '../js/ftl.js';
 import * as PLAN from '../js/planparse.js';
 import * as TRANS from '../js/transparse.js';
+import * as PED from '../js/pedidos.js';
 
 const ics = fs.readFileSync(new URL('./fixtures/escala_sintetica.ics', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('./fixtures/escala_sintetica.html', import.meta.url), 'utf8');
@@ -249,6 +250,43 @@ assert.equal(M.typeGroup('C152'), 'C152');
   assert.equal(FTL.longRest({ atBase: true, tsv: 700, rep: 1200, arr: 600, block: 660, zones: 0 }).min, 720 + 180 + 180 + 180 + 720);
   assert.equal(FTL.transition(true, true, false, 'ZZZ').min, null);
   M.S.settings.transitions = {};
+}
+
+// pedidos de upgrade e jumpseat (dados inventados)
+{
+  // texto como o OCR o devolve de um print do email (com lixo à volta)
+  const o = PED.parseShot('17:02 Oa @\nAMADEUS CMDR UPGRADE AUTHORIZED\n-- TP9999/05-03-2027 07:20 XAA - XBB\nPortal DOV 1/3\nPara Vocé :\nAMADEUS CMDR UPGRADE AUTHORIZED FOR:\nMARIA EXEMPLO | ABC123\nRequest submitted by: 1000.1 - CPT PILOTO DONO\nResponder');
+  assert.deepEqual([o.fn, o.date, o.std, o.dep, o.arr, o.name, o.pnr], ['TP9999', '2027-03-05', '07:20', 'XAA', 'XBB', 'MARIA EXEMPLO', 'ABC123']);
+  assert.equal(PED.parseShot('UPGRADE AUTHORIZED -- TP74/09-12-2026 19:35 XCC - XDD FOR: JOAO TESTE I ZZ9ZZ9 Request submitted by: 1.0 - CPT X').pnr, 'ZZ9ZZ9', '| lido como I');
+  assert.equal(PED.normReg('cstvl'), 'CS-TVL'); assert.equal(PED.normReg('ttr'), 'CS-TTR');
+  assert.deepEqual([PED.jsOf('CS-TTR').ck, PED.jsOf('CS-TTR').cb], [1, 0]); assert.equal(PED.jsOf('CS-TXM').cb, 3); assert.equal(PED.jsOf('CS-TJG'), null);
+  assert.equal(PED.normFn('TP0074'), 'TP74');
+  // a ordem de aprovação decide quem fica dentro dos jumpseats
+  const v = { key: 'k', reg: 'CS-TTR', regOk: '' };
+  const rs = [{ id: 'a', type: 'JSK', status: 'ok', pax: 1, ord: 2 }, { id: 'b', type: 'JSK', status: 'ok', pax: 1, ord: 1 }, { id: 'c', type: 'JSK', status: 'pend', pax: 1, ord: 0 }];
+  const al = PED.alloc(v, rs);
+  assert.equal(al.inMap.get('b').fits, true); assert.equal(al.inMap.get('a').fits, false); assert.equal(al.inMap.has('c'), false);
+  assert.ok(al.info.JSK.over);
+  assert.equal(PED.alloc({ ...v, regOk: 'CS-TVL' }, rs).inMap.get('a').fits, true, 'matrícula do dia com 2 lugares');
+  // partida na hora local do aeroporto (Açores: -1 h que Lisboa)
+  assert.equal(new Date(PED.depMs({ date: '2027-01-10', std: '12:15', dep: 'PDL' })).toISOString(), '2027-01-10T13:15:00.000Z');
+  // voos vêm da escala (sem posicionamentos); a cópia da app antiga entra nos voos certos
+  const saveRoster = M.S.roster, savePed = M.S.pedidos;
+  M.S.roster = { owner: '1000.1', acts: [], legs: [
+    { flight: 'TP9999', date: '2027-03-05', dep: 'XAA', dep_t: '07:20', arr: 'XBB', arr_t: '09:00', reg: 'CSTVL', self_dhc: false, crew: [] },
+    { flight: 'TP9998', date: '2027-03-05', dep: 'XBB', dep_t: '10:00', arr: 'XAA', arr_t: '11:00', reg: '', self_dhc: true, crew: [] }] };
+  M.S.pedidos = {};
+  assert.deepEqual(PED.flights().map((f) => [f.key, f.reg]), [['2027-03-05|TP9999', 'CS-TVL']]);
+  const { recs, msg } = PED.convertOld({ app: 'upgrades-jumpseats', items: [
+    { id: 'TP9999_2027-03-05', kind: 'voo', fn: 'TP9999', date: '2027-03-05', from: 'XAA', to: 'XBB', regOk: 'CS-TTR' },
+    { id: 'x1', kind: 'rx', flight: 'TP9999_2027-03-05', type: 'JSK', status: 'ok', name: 'TESTE UM', pax: 1 },
+    { id: 'x2', kind: 'tx', fn: 'TP0100', date: '2027-03-06', from: 'XBB', to: 'XCC', type: 'UPG', status: 'sent' }] });
+  for (const { id, ...d } of recs) M.S.pedidos[id] = { ...d, t: 1 };
+  assert.match(msg, /1 pedidos nos teus voos e 1 pedidos a colegas/);
+  assert.equal(PED.flights()[0].regOk, 'CS-TTR');
+  assert.equal(Object.values(M.S.pedidos).find((r) => r.kind === 'rx').key, '2027-03-05|TP9999');
+  assert.equal(Object.values(M.S.pedidos).find((r) => r.kind === 'tx').fn, 'TP100');
+  M.S.roster = saveRoster; M.S.pedidos = savePed;
 }
 
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais

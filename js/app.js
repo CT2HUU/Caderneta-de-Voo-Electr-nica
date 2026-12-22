@@ -8,6 +8,7 @@ import * as db from './db.js';
 import { loadGeo, drawMap, airport, tzOf } from './map.js';
 import { demoState } from './demo.js';
 import { recordKey, apt } from './parse.js';
+import * as PED from './pedidos.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -697,7 +698,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.16.0';
+const VERSION = '1.17.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
@@ -749,7 +750,7 @@ async function exportStats() {
 }
 
 // ------------------------------------------------------------------ router e eventos
-const VIEWS = { resumo: [viewResumo, 'Resumo'], voos: [viewVoos, 'Voos'], mapa: [viewMapa, 'Mapa de rotas'], escala: [viewEscala, 'Escala'], mais: [viewMais, 'Mais'] };
+const VIEWS = { resumo: [viewResumo, 'Resumo'], voos: [viewVoos, 'Voos'], mapa: [viewMapa, 'Mapa de rotas'], escala: [viewEscala, 'Escala'], pedidos: [PED.view, 'Upgrades e jumpseats'], mais: [viewMais, 'Mais'] };
 let rendering = 0;
 async function render() {
   const tab = (location.hash.slice(1) || 'resumo').split('/')[0];
@@ -775,7 +776,7 @@ async function handleFiles(files) {
   const msgs = []; let bk = null;
   const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name));
   for (const f of sorted) {
-    try { const r = await IO.importFile(f); if (r && r.backup) bk = r.backup; else msgs.push('✓ ' + r); } catch (e) { console.error(e); msgs.push('✗ ' + e.message); }
+    try { const r = await IO.importFile(f); if (r && r.backup?.app === 'upgrades-jumpseats') msgs.push('✓ ' + await PED.importOld(r.backup)); else if (r && r.backup) bk = r.backup; else msgs.push('✓ ' + r); } catch (e) { console.error(e); msgs.push('✗ ' + e.message); }
   }
   if (bk) return askRestore(bk, msgs);
   if (S.meta?.demo && msgs.some((m) => m.startsWith('✓') && !m.includes('Template'))) { /* importou dados reais por cima da demonstração */ }
@@ -993,7 +994,7 @@ function embedCheck() {
 (async function init() {
   embedCheck();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
-  await M.load(); applyTheme(); render();
+  await M.load(); applyTheme(); PED.init({ rerender, toast, dlg }); render();
   loadGeo().then(() => { M.setTzLookup(tzOf, airport); rerender(); }).catch(() => {}); // nomes dos aeroportos no Resumo
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
   if (location.search.includes('v=')) history.replaceState(null, '', location.pathname + location.hash);
