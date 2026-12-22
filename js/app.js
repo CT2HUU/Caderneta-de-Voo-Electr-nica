@@ -217,8 +217,10 @@ function psvHTML(x) {
 }
 function restHTML(x) {
   const r = x.rest; const where = x.atBase ? 'na base' : 'fora da base';
-  const cc = x.c2c != null ? ` · calços a calços ${hm(x.c2c)}` : '';
-  return `<div class="pr rest ${r.short ? 'bad' : ''}"><div><div class="r">Repouso ${where} ${hm(r.gap)} <small>mín. ${hm(r.req)}</small></div><div class="s">${r.short ? `Falta ${hm(r.req - r.gap)}` : `Margem ${hm(r.gap - r.req)}`}${cc} · OM-A ${r.oma != null ? hm(r.oma) : '—'}, AE ${hm(r.ae)}</div></div><div class="t"></div></div>`;
+  const cc = x.c2cReq != null
+    ? `<div class="s ${x.c2cShort ? 'bad' : ''}">Calços a calços ${hm(x.c2c)} de mín. ${hm(x.c2cReq)} (repouso ${hm(r.req)} + transição ${hm(x.trans.min)}) · ${x.c2cShort ? 'falta ' + hm(x.c2cReq - x.c2c) : 'margem ' + hm(x.c2c - x.c2cReq)}</div>`
+    : x.c2c != null ? `<div class="s">Calços a calços ${hm(x.c2c)}${x.trans?.src ? ' · ' + esc(x.trans.src) : ''}</div>` : '';
+  return `<div class="pr rest ${r.short || x.c2cShort ? 'bad' : ''}"><div><div class="r">Repouso ${where} ${hm(r.gap)} <small>mín. ${hm(r.req)} · ${r.short ? 'falta ' + hm(r.req - r.gap) : 'margem ' + hm(r.gap - r.req)}</small></div>${cc}<div class="s">OM-A ${r.oma != null ? hm(r.oma) : '—'}, AE ${hm(r.ae)}</div></div><div class="t"></div></div>`;
 }
 const CAT_ICON = { 'Simulador': '🎮', 'Formação': '📚', 'Reunião de instrutores': '👥', 'Posicionamento': '🚌', 'Assistência': '📟', 'Férias': '🌴', 'Folga': '🏠',
   'Exame médico': '🩺', 'Medicina no trabalho': '🩺', 'Licença parental': '👶', 'Falta': '—', 'Serviço de voo': '✈︎', 'Outro': '•' };
@@ -511,11 +513,11 @@ function escCalc() {
     + card('Repouso mínimo e próximo serviço', `<div class="grid2"><label class="f">Serviço anterior${sel('pt', [['v', 'Voo'], ['s', 'Simulador'], ['t', 'Serviço de terra']], 'v')}</label><label class="f">Serviço seguinte${sel('nt', [['v', 'Voo'], ['s', 'Simulador'], ['t', 'Serviço de terra']], 'v')}</label>
 </div><label class="f">Sign-on do anterior (Lisboa)<input type="datetime-local" data-calc="ps" value="${v('ps', '')}"></label><label class="f">Calços do último voo, ou fim do serviço (Lisboa)<input type="datetime-local" data-calc="pe" value="${v('pe', '')}"></label>
       <div class="grid2"><label class="f">Repouso${sel('rw', [['b', 'Na base'], ['f', 'Fora da base']], 'b')}</label><label class="f">Diferença horária para a base${sel('tz', [['0', 'Menos de 4 h'], ['4', '4 h ou mais']], '0')}</label>
-      <label class="f">Apresentação antes do voo (min)<input type="number" min="0" data-calc="ci" value="${v('ci', 60)}" inputmode="numeric"></label></div>
+      <label class="f">Escala do repouso, se fora <small>(IATA)</small><input data-calc="ap" maxlength="4" autocapitalize="characters" value="${v('ap', '')}" placeholder="ex.: FNC"></label></div>
       <label class="f">Próximo voo planeado: saída de calços (opcional, Lisboa)<input type="datetime-local" data-calc="nx" value="${v('nx', '')}"></label>
       <label class="check"><input type="checkbox" data-calc="ins" ${C.ins ?? M.isInstructor() ? 'checked' : ''}><span>Sou instrutor (AE cl. 34.ª c) e d))</span></label>
       <div id="calc2" class="calcout"></div>`)
-    + `<div class="pad"><p class="note">Médio-curso: OM-A tabela 7.1C (7.1D se a aclimatização for desconhecida) e 7.1E (extensão de 1 h); AE cl. 35.ª pela hora de Lisboa, com o máximo de 6 h quando a apresentação fora da base é entre as 22h e as 6h (n.º 3). Longo-curso: AE cl. 43.ª pela hora local. Repouso: OM-A antes de um PSV, o maior entre 12 h na base (10 h fora) e o serviço anterior, 14 h fora com 4 h ou mais de diferença; AE cl. 34.ª, igual ao trabalho anterior se maior, com mínimo de 12 h na base antes de voo, 9 h antes de solo depois de voo, 12 h para instrutores de voo para simulador, 9 h entre solo e simulador e 11 h fora, +2 h se o anterior tocou 02:00–05:59 de Lisboa. O fim de um voo é a chegada a calços + 30 min. Os factores do repouso de longo-curso (cl. 41.ª) não estão na calculadora.</p>${disclaimer()}</div>`;
+    + `<div class="pad"><p class="note">Médio-curso: OM-A tabela 7.1C (7.1D se a aclimatização for desconhecida) e 7.1E (extensão de 1 h); AE cl. 35.ª pela hora de Lisboa, com o máximo de 6 h quando a apresentação fora da base é entre as 22h e as 6h (n.º 3). Longo-curso: AE cl. 43.ª pela hora local. Repouso: OM-A antes de um PSV, o maior entre 12 h na base (10 h fora) e o serviço anterior, 14 h fora com 4 h ou mais de diferença; AE cl. 34.ª, igual ao trabalho anterior se maior, com mínimo de 12 h na base antes de voo, 9 h antes de solo depois de voo, 12 h para instrutores de voo para simulador, 9 h entre solo e simulador e 11 h fora, +2 h se o anterior tocou 02:00–05:59 de Lisboa. O fim de um voo é a chegada a calços + 30 min. Calços a calços (AE cl. 24.ª): repouso mínimo + tempo de transição (na base 4 h entre voos e 2 h entre voo e solo; fora, o da tabela do ROV, que se importa em PDF e se edita em Definições). Os factores do repouso de longo-curso (cl. 41.ª) não estão na calculadora.</p>${disclaimer()}</div>`;
 }
 const pmin = (t) => { const m = /^(\d\d):(\d\d)/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
 const fmtDT = (ms) => { const d = new Date(ms); return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
@@ -544,15 +546,19 @@ function calcRun() {
   let ae = Math.max(aeMin, prevMins);
   const crit = ps && (pt === 'v' || pt === 's') && FTL.overlap(M.lisMs(C.ps), M.lisMs(new Date(pe).toISOString().slice(0, 16)), 'Europe/Lisbon', 120, 360) > 0;
   if (crit) ae += 120;
-  const req = Math.max(oma || 0, ae); const next = pe + req * 6e4; const ci = +(C.ci ?? 60) || 0;
+  const req = Math.max(oma || 0, ae); const next = pe + req * 6e4;
+  const tr = FTL.transition(pt === 'v', nt === 'v', base, apt(C.ap || ''));
+  const c2cReq = tr.min != null ? req + tr.min : null; const nextC = c2cReq != null ? pe0 + c2cReq * 6e4 : null;
   let nx = '';
   if (C.nx) {
-    const n = Date.parse(C.nx + ':00Z'); const gapRest = Math.round((n - ci * 6e4 - pe) / 6e4);
-    nx = `<span>Calços a calços</span><span>${hm(Math.round((n - pe0) / 6e4))}</span><span>Repouso até ao próximo</span><span class="${gapRest < req ? 'bad' : 'ok'}">${hm(Math.max(0, gapRest))} <small>${gapRest < req ? 'falta ' + hm(req - gapRest) : 'margem ' + hm(gapRest - req)}</small></span>`;
+    const n = Date.parse(C.nx + ':00Z'); const c2c = Math.round((n - pe0) / 6e4);
+    nx = `<span>Calços a calços até ao próximo</span><span class="${c2cReq != null && c2c < c2cReq ? 'bad' : 'ok'}">${hm(Math.max(0, c2c))}${c2cReq != null ? ` <small>${c2c < c2cReq ? 'falta ' + hm(c2cReq - c2c) : 'margem ' + hm(c2c - c2cReq)}</small>` : ''}</span>`;
   }
   o2.innerHTML = `<div class="kv"><span>Fim do serviço</span><span>${fmtDT(pe)}${pt === 'v' ? ' <small>(calços + 30)</small>' : ''}</span>${prevMins ? `<span>Serviço anterior</span><span>${hm(prevMins)}</span>` : ''}
     <span>OM-A</span><span>${oma != null ? hm(oma) : '— <small>(só antes de PSV)</small>'}</span><span>AE</span><span>${hm(ae)}${crit ? ' <small>(+2 h, 02–05:59)</small>' : ''}</span>
-    <span><b>Repouso mínimo</b></span><span><b>${hm(req)}</b></span><span>Próximo Sign-on a partir de</span><span>${fmtDT(next)}</span>${nt === 'v' ? `<span>Próximo voo a partir de</span><span>${fmtDT(next + ci * 6e4)} <small>(saída de calços)</small></span>` : ''}${nx}</div>`;
+    <span><b>Repouso mínimo</b></span><span><b>${hm(req)}</b></span><span>Próximo Sign-on a partir de</span><span>${fmtDT(next)}</span>
+    <span>Tempo de transição</span><span>${tr.min != null ? hm(tr.min) : '—'} <small>${esc(tr.src || (base ? '' : 'indique a escala'))}</small></span>
+    ${c2cReq != null ? `<span><b>Calços a calços mínimo</b></span><span><b>${hm(c2cReq)}</b></span><span>${nt === 'v' ? 'Próximo voo (saída de calços)' : 'Próximo serviço'} a partir de</span><span>${fmtDT(nextC)}</span>` : ''}${nx}</div>`;
 }
 
 function escPlan() {
@@ -630,6 +636,7 @@ async function viewMais() {
     <label class="f">Códigos de férias → tipo do AE <small>(CÓDIGO=Tipo; tipos: ${FTL.LEAVE_TYPES.join(', ')})</small><textarea data-map="leaveTypes" rows="3">${esc(Object.entries(st.leaveTypes || {}).map(([k, v]) => `${k}=${v}`).join('\n'))}</textarea></label>
     <label class="check"><input type="checkbox" data-set="watchEnabled" ${st.watchEnabled !== false ? 'checked' : ''}><span>Sou qualificado no Funchal <small>(mostra o cartão de aterragens/descolagens nos aeroportos abaixo)</small></span></label>
     <div class="grid2"><label class="f">Aeroportos a vigiar (ex.: FNC)<input data-set="watchAirports" value="${esc(st.watchAirports)}"></label><label class="f">Janela (meses)<input data-set="watchMonths" type="number" min="1" value="${esc(st.watchMonths)}"></label></div>
+    <label class="f">Tempos de transição fora da base <small>(AE cl. 24.ª; IATA=H:MM, um por linha${st.transRev ? ' · ' + esc(st.transRev) : ''}). Importe o PDF “Tempos de transição” do ROV para os preencher; ficam só neste dispositivo. Na base: 4 h entre voos, 2 h entre voo e solo.</small><textarea data-map="transitions" rows="4" placeholder="ex.: FNC=4:00">${esc(Object.entries(st.transitions || {}).map(([k, v]) => `${k}=${v}`).join('\n'))}</textarea></label>
     <label class="f">Bases (para saber onde foi o simulador)<input data-set="homeBases" value="${esc(st.homeBases)}"></label>
     <label class="f">Códigos da escala → categoria <small>(um por linha, CÓDIGO=Categoria; * no fim = prefixo. Categorias: ${M.CATEGORIES.join(', ')})</small><textarea data-map="codeMap" rows="4">${esc(codeMap)}</textarea></label>
     <label class="check"><input type="checkbox" data-set="yyIsRequest" ${st.yyIsRequest ? 'checked' : ''}><span>Serviços YY… são “a pedido das escalas” <small>(por confirmar)</small></span></label>
@@ -648,7 +655,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
@@ -910,6 +917,7 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.map) {
     const o = {}; for (const line of t.value.split('\n')) { const [a, ...b] = line.split('='); if (a.trim() && b.join('=').trim()) o[a.trim().toUpperCase()] = b.join('=').trim(); }
     S.settings[t.dataset.map] = o; S.settings._t = M.stamp(); await M.save('settings'); toast('Definição guardada', 1500);
+    if (t.dataset.map === 'transitions') M.invalidate();
   }
 });
 document.addEventListener('input', (ev) => {

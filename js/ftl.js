@@ -95,6 +95,15 @@ function acclim(tdH, elapsedH) {
 }
 const mediumArea = (codes) => codes.every((c) => { const p = M.posOf(c); return !p || (p.la >= 23 && p.la <= 75 && p.lo >= -35 && p.lo <= 25); });
 
+// ---------------------------------------------------------------- tempo de transição (AE PNT cl. 24.ª)
+const tmin = (v) => { const m = /^(\d{1,2}):([0-5]\d)$/.exec(String(v || '').trim()); return m ? +m[1] * 60 + +m[2] : null; };
+/** Tempo de transição entre dois serviços: na base 4 h entre voos e 2 h entre voo e solo/folga; fora, o da tabela do ROV. */
+export function transition(prevFlight, nextFlight, atBase, airport) {
+  if (atBase) return prevFlight && nextFlight ? { min: 240, src: 'base, entre voos (cl. 24.ª n.º 3)' } : prevFlight || nextFlight ? { min: 120, src: 'base, voo e solo (cl. 24.ª n.º 4 e 5)' } : { min: null, src: '' };
+  const t = tmin((S.settings.transitions || {})[String(airport || '').toUpperCase()]);
+  return t != null ? { min: t, src: `${airport}, tabela do ROV${S.settings.transRev ? ' ' + S.settings.transRev : ''}` } : { min: null, src: airport ? `${airport} sem tempo de transição na tabela` : '' };
+}
+
 // ---------------------------------------------------------------- análise por serviço
 let AC = null;
 /** Cada serviço com FDP máximo, repouso antes, horários disruptivos e avisos. */
@@ -147,9 +156,14 @@ export function analyze() {
         }
         const req = Math.max(oma || 0, ae);
         d.rest = { gap, req, oma, ae, short: gap < req };
-        // calços a calços: chegada do último voo operado → saída do primeiro voo do serviço seguinte
+        // calços a calços (AE cl. 24.ª): repouso + tempo de transição, da chegada a calços do último voo à saída do seguinte
         const pOp = [...prev.legs].reverse().find((l) => !l.self_dhc), nOp = d.legs.find((l) => !l.self_dhc);
-        if (pOp && nOp) d.c2c = Math.round((nOp.depU - pOp.arrU) / MIN);
+        const ap = d.legs[0]?.dep || lastPrev?.arr || '';
+        const tr = transition(!!pOp, !!nOp, d.atBase, ap);
+        if ((pOp || nOp) && tr.min != null) {
+          d.c2c = Math.round(((nOp ? nOp.depU : d.sMs) - (pOp ? pOp.arrU : prev.eMs)) / MIN);
+          d.c2cReq = req + tr.min; d.trans = tr; d.c2cShort = d.c2c < d.c2cReq;
+        } else if (pOp && nOp) { d.c2c = Math.round((nOp.depU - pOp.arrU) / MIN); d.trans = tr; }
         if (d.rest.short) d.flags.push('rest');
       }
     }

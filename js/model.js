@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS = {
   rank: 'CPT', // posto: 'CPT' comandante | 'OPT' copiloto
   qual: '', // '' = automático; 'none' | 'TRI' | 'TRE'
   watchEnabled: true, watchAirports: 'FNC', watchMonths: 6, // aeroportos com qualificação/recência própria (ex.: Funchal)
+  transitions: {}, transRev: '', // tempos de transição do ROV por escala (IATA=H:MM), lidos do PDF no dispositivo
   keepCrew: true, // guardar os nomes da tripulação que vêm no iCal (ranking «com quem mais voei»)
   backupNoCrew: false, // tirar os nomes da tripulação das cópias de segurança
   crewAsked: false, // já se perguntou ao piloto (1.ª importação de uma escala com nomes)

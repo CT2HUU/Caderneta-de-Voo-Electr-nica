@@ -6,6 +6,7 @@ import * as PDF from '../js/pdfparse.js';
 import * as M from '../js/model.js';
 import * as FTL from '../js/ftl.js';
 import * as PLAN from '../js/planparse.js';
+import * as TRANS from '../js/transparse.js';
 
 const ics = fs.readFileSync(new URL('./fixtures/escala_sintetica.ics', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('./fixtures/escala_sintetica.html', import.meta.url), 'utf8');
@@ -223,6 +224,26 @@ assert.equal(M.typeGroup('C152'), 'C152');
   const withCrew = { owner: '1', acts: [], legs: [{ ...r.legs[0], crew: [{ id: '2', role: 'OPT', name: 'X', dhc: false }], reg: 'CSABC' }] };
   const m = P.mergeRoster(withCrew, r);
   assert.equal(m.legs.find((l) => l.flight === 'TP1701').crew.length, 1);
+}
+
+// tempos de transição (AE cl. 24.ª): tabela sintética em PDF e regras na base
+{
+  const it = (y, x, str, w = 20) => ({ str, x, y, w });
+  const pages = [{ items: [it(700, 200, 'TEMPOS DE TRANSICAO', 100), it(650, 50, 'Cidade'), it(650, 150, 'Código IATA'),
+    it(630, 50, 'Exemplo'), it(630, 150, 'XAA'), it(630, 320, '30 minutos X 2', 60), it(630, 415, '3 horas', 30), it(630, 499, '4:', 7.5), it(630, 507, '0', 6), it(630, 513, '0', 6),
+    it(616, 50, 'Exemplo (1)'), it(616, 150, 'XBB'), it(616, 499, '5:30'), it(602, 50, 'Exemplo (2)'), it(602, 150, 'XBB'), it(602, 499, '6:10'),
+    it(588, 50, 'Exemplo'), it(588, 150, 'XBB'), it(588, 250, '→ Aeroporto XAA', 60), it(588, 499, '9:00'),
+    it(40, 40, 'FO/CP_Nº', 45), it(40, 90, '1', 5), it(40, 106, '_REV', 25), it(40, 132, '7', 5), it(40, 143, '_', 5), it(40, 149, '01JAN27', 30)] }];
+  assert.ok(TRANS.looksLikeTransPDF(pages));
+  const t = TRANS.parseTransPDF(pages);
+  assert.deepEqual(t.map, { XAA: '4:00', XBB: '6:10' }, 'pedaços juntos, maior valor, transferências ignoradas');
+  assert.equal(t.rev, 'REV 7 01JAN27');
+  M.S.settings.transitions = t.map;
+  assert.equal(FTL.transition(true, true, true, 'OPO').min, 240);
+  assert.equal(FTL.transition(true, false, true, 'OPO').min, 120);
+  assert.equal(FTL.transition(true, true, false, 'XBB').min, 370);
+  assert.equal(FTL.transition(true, true, false, 'ZZZ').min, null);
+  M.S.settings.transitions = {};
 }
 
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais

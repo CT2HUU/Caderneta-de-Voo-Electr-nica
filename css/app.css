@@ -227,3 +227,4 @@ select.chip { font-size: 16px; padding: 4px 10px; }
 .pr.bad .r { color: var(--bad, #c0392b); }
 .calcout { margin-top: 10px; }
 .grid2 > label.f { min-width: 0; }
+.pr.rest .s, .pr.psv .s { white-space: normal; }

@@ -6,6 +6,7 @@ import { validateTemplate } from './anac.js';
 import { pdfPages, parseLogbookPDF, looksLikeLogbookPDF } from './pdfparse.js';
 import * as db from './db.js';
 import { looksLikePlanPDF, parsePlanPDF } from './planparse.js';
+import { looksLikeTransPDF, parseTransPDF } from './transparse.js';
 import { loadGeo, tzOf } from './map.js';
 
 // "AAAA-MM-DDTHH:MM" UTC (o PDF do planeamento vem sempre em UTC) → hora local do aeroporto / de Lisboa (as pernas guardam-se em hora local, como no iCal)
@@ -54,6 +55,12 @@ export async function importFile(file) {
   }
   if (head.startsWith('%PDF') || e === 'pdf') {
     const pages = await pdfPages(buf);
+    if (looksLikeTransPDF(pages)) {
+      const t = parseTransPDF(pages); const n = Object.keys(t.map).length;
+      if (!n) throw new Error(`${file.name}: não consegui ler a tabela de tempos de transição.`);
+      M.S.settings.transitions = t.map; M.S.settings.transRev = t.rev || file.name; M.S.settings._t = M.stamp(); await M.save('settings');
+      return `Tempos de transição${t.rev ? ' (' + t.rev + ')' : ''}: ${n} escalas. Ficam só neste dispositivo (Mais › Definições).`;
+    }
     if (looksLikePlanPDF(pages)) {
       await loadGeo().catch(() => {});
       const homes = (M.S.settings.homeBases || 'LIS, OPO').toUpperCase().split(/[\s,;]+/).filter(Boolean);
@@ -62,7 +69,7 @@ export async function importFile(file) {
       await M.importRoster(r, file.name);
       return `Escala (PDF do planeamento, ${M.dmy(r.range.from)} a ${M.dmy(r.range.to)}): ${r.acts.length} actividades, ${r.legs.length} voos. O PDF não traz a tripulação nem a matrícula: se importar depois o iCal do mesmo mês, fica com elas.`;
     }
-    if (!looksLikeLogbookPDF(pages)) throw new Error(`${file.name}: só sei ler o PDF da Caderneta de Voo e o PDF do Planeamento do PortalDOV.`);
+    if (!looksLikeLogbookPDF(pages)) throw new Error(`${file.name}: só sei ler o PDF da Caderneta de Voo, o do Planeamento do PortalDOV e a tabela de tempos de transição do ROV.`);
     const r = parseLogbookPDF(pages);
     if (!r.records.length) throw new Error(`${file.name}: caderneta sem voos.`);
     await M.importLogbook(r, file.name);
