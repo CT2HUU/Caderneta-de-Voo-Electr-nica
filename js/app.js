@@ -546,7 +546,7 @@ function escCalc() {
       <div id="calc2" class="calcout"></div>`)
     + card('Folgas depois de uma rotação de longo-curso', `<div class="grid2"><label class="f">Dias da rotação <small>(a)</small><input type="number" min="1" max="20" inputmode="numeric" data-calc="ld" value="${v('ld', '')}"></label>
       <label class="f">Períodos críticos 02h–06h <small>(b)</small><input type="number" min="0" max="20" inputmode="numeric" data-calc="lc" value="${v('lc', '')}"></label>
-      <label class="f">Diferença de longitude para a base <small>(graus, c)</small><input type="number" min="0" max="180" inputmode="numeric" data-calc="lg" value="${v('lg', '')}"></label></div>
+      <label class="f">Longitude <small>(c): graus, ou base e destino, ex.: OPO-EWR</small><input data-calc="lg" autocapitalize="characters" maxlength="40" placeholder="65 ou OPO-EWR" value="${v('lg', '')}"></label></div>
       <div id="calc3" class="calcout"></div><p class="note">AE cl. 38.ª: soma dos dias de ocupação da rotação, dos períodos críticos do ritmo circadiano tocados pelos serviços de voo (hora da base até 3 fusos; acima disso, hora da base nas primeiras 48 h e depois hora local, cl. 6.ª n.º 21) e dos conjuntos inteiros de 45° de longitude entre a base e o ponto mais afastado; a dividir por 2, arredondado para cima, no mínimo 2 dias. No Planeado a app faz esta conta sozinha no fim de cada rotação de longo-curso.</p>`)
     + `<div class="pad"><p class="note">Médio-curso: OM-A tabela 7.1C (7.1D se a aclimatização for desconhecida) e 7.1E (extensão de 1 h); AE cl. 35.ª pela hora de Lisboa, com o máximo de 6 h quando a apresentação fora da base é entre as 22h e as 6h (n.º 3). Longo-curso: AE cl. 43.ª pela hora local. Repouso: OM-A antes de um PSV, o maior entre 12 h na base (10 h fora) e o serviço anterior, 14 h fora com 4 h ou mais de diferença; AE cl. 34.ª, igual ao trabalho anterior se maior, com mínimo de 12 h na base antes de voo, 9 h antes de solo depois de voo, 12 h para instrutores de voo para simulador, 9 h entre solo e simulador e 11 h fora, +2 h se o anterior tocou 02:00–05:59 de Lisboa. O fim de um voo é a chegada a calços + 30 min. Calços a calços (AE cl. 24.ª): repouso mínimo + tempo de transição (na base 4 h entre voos e 2 h entre voo e solo; fora, o da tabela do ROV, que se importa em PDF e se edita em Definições). Depois de um voo de longo-curso, o AE soma ao mínimo (12 h na base, 11 h fora, ou o serviço anterior se maior) os factores da cl. 41.ª: +3 h se o serviço de voo passa 10:15, +3 h com apresentação entre as 18h e as 8h, +3 h com chegada entre as 22h e as 14h (horas locais), +12 h com block ininterrupto acima de 10 h e as horas de fuso acima de 2; com 3 ou mais zonas, no mínimo 14 h (+30 min por zona acima de 3) e 24 h com 6 ou mais.</p>${disclaimer()}</div>`;
 }
@@ -555,9 +555,18 @@ const fmtDT = (ms) => { const d = new Date(ms); return `${String(d.getUTCDate())
 function calcRun() {
   const C = UI.calc || {}; const o1 = $('#calc1'), o2 = $('#calc2'), o3 = $('#calc3'); if (!o1 || !o2) return;
   if (o3) {
-    const ld = Math.floor(+C.ld || 0), lc = Math.max(0, Math.floor(+C.lc || 0)), lg = Math.max(0, Math.min(180, +C.lg || 0));
-    if (!ld) o3.innerHTML = '<p class="muted small">Indique os dias da rotação.</p>';
-    else { const r = FTL.lhFormula(ld, lc, Math.floor(lg / 45)); o3.innerHTML = `<div class="kv"><span>Soma</span><span>${ld} + ${lc} + ${r.lon} = ${r.sum}</span><span><b>Folgas seguidas</b></span><span><b>${plural(r.n, 'dia', 'dias')}</b>${Math.ceil(r.sum / 2) < 2 ? ' <small>(mínimo 2)</small>' : ''}</span></div>`; }
+    const ld = Math.floor(+C.ld || 0), lc = Math.max(0, Math.floor(+C.lc || 0));
+    // longitude: graus, ou códigos (o 1.º é a base; conta o ponto mais afastado)
+    const raw = String(C.lg || '').trim().toUpperCase(); let lg = 0, lgNote = '';
+    if (/^\d+([.,]\d+)?$/.test(raw)) lg = Math.min(180, +raw.replace(',', '.'));
+    else if (raw) {
+      const codes = raw.split(/[^A-Z0-9]+/).map(apt).filter(Boolean); const P = codes.map((c) => [c, M.posOf(c)]);
+      const miss = P.filter(([, p]) => !p).map(([c]) => c);
+      if (miss.length || codes.length < 2) lgNote = miss.length ? `Aeroporto desconhecido: ${miss.join(', ')}` : 'Indique a base e o destino, ex.: OPO-EWR';
+      else { const b = P[0][1]; for (const [c, p] of P.slice(1)) { let x = Math.abs(p.lo - b.lo); if (x > 180) x = 360 - x; if (x > lg) { lg = x; lgNote = `${codes[0]} ${b.lo.toFixed(1)}° → ${c} ${p.lo.toFixed(1)}°: ${Math.round(x)}°`; } } }
+    }
+    if (!ld) o3.innerHTML = `<p class="muted small">Indique os dias da rotação.${lgNote ? ' ' + esc(lgNote) : ''}</p>`;
+    else { const r = FTL.lhFormula(ld, lc, Math.floor(lg / 45)); o3.innerHTML = `<div class="kv">${lgNote ? `<span>Longitude</span><span>${esc(lgNote)}</span>` : ''}<span>Soma</span><span>${ld} + ${lc} + ${r.lon} = ${r.sum}</span><span><b>Folgas seguidas</b></span><span><b>${plural(r.n, 'dia', 'dias')}</b>${Math.ceil(r.sum / 2) < 2 ? ' <small>(mínimo 2)</small>' : ''}</span></div>`; }
   }
   // PSV máximo
   const rep = pmin(C.rep ?? '06:00'), sec = Math.max(1, +(C.sec ?? 2) || 1), lis = pmin(C.lis) ?? rep, op = C.op || 'm', away = (C.wh || 'b') === 'f', acc = C.acc || 'A';
@@ -698,7 +707,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.17.0';
+const VERSION = '1.17.1';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
