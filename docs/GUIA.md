@@ -188,6 +188,8 @@ Tudo isto é indicativo, sobretudo enquanto as horas forem as da escala.
 
 **Planeado**: a lista do que está escalado no futuro. Os separadores da Escala são Férias, Folgas, Assistências, Duty, Limites, Simulador, Médicos, Formação, Planeado e Feriados. Também há os separadores **Formação** (eLearning, Ground e RIF, em horas) e **Feriados** (feriados nacionais, Terça-feira de Carnaval e o feriado municipal da base, que o AE também conta: base do Porto = Maia, na segunda-feira a seguir ao 2.º domingo de julho, porque o aeroporto fica na Maia; base de Lisboa = 13 de junho. A base escolhe-se nas Definições ou é detectada pela escala. É só informativo).
 
+**Teste das horas por ADS-B** (Mais, experimental): escolhe um voo recente e toca em *Testar*. A app procura o avião em fontes públicas de ADS-B (adsb.fi, airplanes.live, adsb.lol e OpenSky) e mostra o que cada uma devolve e as horas que se tiram dos dados (saída de calços, descolagem, aterragem, chegada a calços, em UTC). Só envia a matrícula e a data; nada é guardado nem muda a caderneta. *Copiar resultado* copia o relatório para o enviares. A conta OpenSky é opcional e a chave fica só no dispositivo (não vai na cópia de segurança).
+
 ### Pedidos (upgrades e jumpseats)
 
 Os voos da escala (iCal ou PDF do planeamento) com os pedidos de **upgrade** e **jumpseat** dos colegas, e os pedidos que faz a outros comandantes.

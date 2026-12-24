@@ -688,6 +688,7 @@ export async function importRoster(parsed, file) {
 export const BACKUP_APP = 'caderneta-voo';
 export function backupObject(template) {
   const data = Object.fromEntries(KEYS.map((k) => [k, S[k]]));
+  { const { oskSecret, oskId, ...st } = S.settings; data.settings = st; } // a chave do OpenSky não sai do dispositivo
   if (S.settings.backupNoCrew) data.roster = { ...S.roster, legs: S.roster.legs.map((l) => ({ ...l, crew: l.crew.map(anonCrew) })) };
   return { app: BACKUP_APP, version: 1, exported: new Date().toISOString(), data, template: template || null };
 }

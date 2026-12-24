@@ -8,6 +8,7 @@ import * as FTL from '../js/ftl.js';
 import * as PLAN from '../js/planparse.js';
 import * as TRANS from '../js/transparse.js';
 import * as PED from '../js/pedidos.js';
+import * as ADSB from '../js/adsb.js';
 
 const ics = fs.readFileSync(new URL('./fixtures/escala_sintetica.ics', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('./fixtures/escala_sintetica.html', import.meta.url), 'utf8');
@@ -248,6 +249,10 @@ assert.equal(M.typeGroup('C152'), 'C152');
   // WhatsApp: números com e sem indicativo (sintéticos)
   assert.equal(PED.waNumber('+351 912 345 678'), '351912345678'); assert.equal(PED.waNumber('Colega · 912345678'), '351912345678');
   assert.equal(PED.waNumber('00447700900123'), '447700900123'); assert.equal(PED.waNumber('Colega'), '');
+  // ADS-B (trajecto sintético): parado, táxi, descolagem, voo, aterragem, táxi, parado
+  { const T = (m) => Date.UTC(2026, 11, 24, 6, m); const g = (m, gs) => [T(m), 41.24, -8.68, true, gs], a = (m) => [T(m), 41.3, -8.7, false, 250];
+    const r = ADSB.analyse([g(0, 0), g(5, 0), g(10, 8), g(15, 15), g(20, 40), a(21), a(60), a(110), g(111, 120), g(115, 15), g(120, 5), g(125, 0), g(130, 0)], 'XXX', 'YYY');
+    assert.equal(r.off.t, T(10)); assert.equal(r.to.t, T(21)); assert.equal(r.ld.t, T(111)); assert.equal(r.on.t, T(125)); }
   assert.equal(FTL.longRest({ atBase: false, tsv: 610, rep: 540, arr: 820, block: 520, zones: 5 }).min, 1020);
   assert.equal(FTL.longRest({ atBase: false, tsv: 500, rep: 600, arr: 900, block: 400, zones: 6 }).min, 1440);
   assert.equal(FTL.longRest({ atBase: true, tsv: 700, rep: 1200, arr: 600, block: 660, zones: 0 }).min, 720 + 180 + 180 + 180 + 720);
