@@ -26,6 +26,7 @@ export function card() {
     <div class="grid2"><label class="f">Origem<input id="axdep" maxlength="4" autocapitalize="characters" value="${esc(U.dep || (L[0]?.dep || ''))}"></label><label class="f">Destino<input id="axarr" maxlength="4" autocapitalize="characters" value="${esc(U.arr || (L[0]?.arr || ''))}"></label></div>
     <label class="f">Código ICAO do avião <small>(opcional, 6 caracteres, ex.: 4951c8; se vazio, a app procura-o)</small><input id="axhex" maxlength="6" autocomplete="off" value="${esc(U.hex || '')}"></label>
     <details class="small"><summary>Conta OpenSky (opcional)</summary><p class="note">Sem conta o OpenSky pode recusar. Com uma conta gratuita em opensky-network.org, cria um “API client” e cola aqui o client id e o secret. Ficam só neste dispositivo.</p>
+      <label class="btn" role="button" tabindex="0">Carregar credentials.json<input type="file" id="axcred" accept=".json,application/json" hidden></label>
       <label class="f">Client id<input id="axcid" autocomplete="off" value="${esc(S.settings.oskId || '')}"></label><label class="f">Client secret<input id="axcs" type="password" autocomplete="off" value="${esc(S.settings.oskSecret || '')}"></label></details>
     <div class="btns"><button class="btn primary" data-ax="run">Testar</button><button class="btn" data-ax="copy">Copiar resultado</button></div>
     <div id="axout" class="calcout small" role="status"></div></section>`;
@@ -144,7 +145,18 @@ export function init(toast) {
     if (b.dataset.ax === 'run') { b.disabled = true; try { await run(); } finally { b.disabled = false; } }
     if (b.dataset.ax === 'copy') { try { await navigator.clipboard.writeText(report()); toast('Resultado copiado: cola-o na conversa'); } catch { toast('Não foi possível copiar'); } }
   });
-  document.addEventListener('change', (ev) => {
+  document.addEventListener('change', async (ev) => {
+    if (ev.target.id === 'axcred') {
+      const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+      try {
+        const j = JSON.parse(await f.text());
+        if (typeof j.clientId !== 'string' || typeof j.clientSecret !== 'string') throw new Error();
+        S.settings.oskId = j.clientId.trim(); S.settings.oskSecret = j.clientSecret.trim(); await M.save('settings');
+        $('#axcid').value = S.settings.oskId; $('#axcs').value = S.settings.oskSecret;
+        toast('Credenciais do OpenSky guardadas só neste dispositivo. Já podes apagar o ficheiro.', 5000);
+      } catch { toast('Este ficheiro não é o credentials.json do OpenSky.'); }
+      return;
+    }
     if (ev.target.id !== 'axleg') return; const l = recent()[+ev.target.value]; if (!l) return;
     $('#axreg').value = M.regFmt(l.reg || ''); $('#axdate').value = l.date; $('#axdep').value = l.dep; $('#axarr').value = l.arr;
   });

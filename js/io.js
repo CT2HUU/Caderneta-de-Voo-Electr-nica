@@ -51,6 +51,11 @@ export async function importFile(file) {
   }
   if (head.startsWith('{') || e === 'json') {
     const bk = JSON.parse(textOf(buf));
+    // credentials.json do OpenSky (API client): fica só neste dispositivo, nunca na cópia de segurança
+    if (bk && typeof bk.clientId === 'string' && typeof bk.clientSecret === 'string' && !bk.data) {
+      M.S.settings.oskId = bk.clientId.trim(); M.S.settings.oskSecret = bk.clientSecret.trim(); await M.save('settings');
+      return 'Credenciais do OpenSky guardadas só neste dispositivo (não vão na cópia de segurança). Já podes apagar o ficheiro.';
+    }
     return { backup: bk };
   }
   if (head.startsWith('%PDF') || e === 'pdf') {
