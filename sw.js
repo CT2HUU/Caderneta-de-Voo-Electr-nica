@@ -1,5 +1,5 @@
 // Service worker: guarda a app para funcionar offline. Não guarda dados pessoais (esses estão no IndexedDB).
-const V = 'caderneta-v1.19.0';
+const V = 'caderneta-v1.19.1';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/theme.js', 'js/app.js', 'js/model.js', 'js/ftl.js', 'js/parse.js', 'js/anac.js', 'js/io.js', 'js/db.js', 'js/map.js', 'js/demo.js', 'js/pdfparse.js', 'js/planparse.js', 'js/transparse.js', 'js/pedidos.js', 'js/adsb.js',
   'lib/xlsx.full.min.js', 'lib/jszip.min.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'data/airports.json', 'data/land.json', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });

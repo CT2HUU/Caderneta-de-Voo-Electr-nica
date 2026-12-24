@@ -702,7 +702,7 @@ export async function restore(bk, mode = 'merge') {
   const d = sanitize({ ...bk.data });
   if (S.settings.keepCrew === false && mode === 'merge') d.roster.legs = d.roster.legs.map((l) => ({ ...l, crew: l.crew.map(anonCrew) }));
   if (mode === 'replace') {
-    Object.assign(S, EMPTY(), d); S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings }; addPLIC();
+    const osk = { oskId: S.settings.oskId, oskSecret: S.settings.oskSecret }; Object.assign(S, EMPTY(), d); S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings, ...osk }; addPLIC();
   } else {
     if (d.logbook) {
       const pre = S.logbook.pre, preFrom = S.logbook.preFrom;
@@ -720,7 +720,7 @@ export async function restore(bk, mode = 'merge') {
     S.pedidos = mergeStamped(S.pedidos, d.pedidos);
     S.medicals = unionBy(S.medicals, d.medicals, (m) => m.id);
     S.imports = unionBy(S.imports, d.imports, (m) => m.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
-    if ((d.settings?._t || 0) > (S.settings._t || 0)) { S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings }; addPLIC(); }
+    if ((d.settings?._t || 0) > (S.settings._t || 0)) { const osk = { oskId: S.settings.oskId, oskSecret: S.settings.oskSecret }; S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...d.settings, ...osk }; addPLIC(); }
   }
   migrate();
   if (!S.settings.crewAsked && hasCrewNames()) S.settings.crewAsked = true;
