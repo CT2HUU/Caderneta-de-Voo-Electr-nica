@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS = {
   keepCrew: true, // guardar os nomes da tripulação que vêm no iCal (ranking «com quem mais voei»)
   backupNoCrew: false, // tirar os nomes da tripulação das cópias de segurança
   crewAsked: false, // já se perguntou ao piloto (1.ª importação de uma escala com nomes)
+  restBed: '23:00', restWake: '07:00', restHomeAfter: 90, restHomeBefore: 90, restAwayAfter: 60, restAwayBefore: 60, // plano de descanso (js/rest.js); minutos
   _t: 0,
 };
 export const CATEGORIES = ['Serviço de voo', 'Simulador', 'Formação', 'Reunião de instrutores', 'Posicionamento', 'Assistência', 'Férias', 'Licença parental', 'Falta', 'Folga', 'Exame médico', 'Medicina no trabalho', 'Outro'];

@@ -10,6 +10,7 @@ import { demoState } from './demo.js';
 import { recordKey, apt } from './parse.js';
 import * as PED from './pedidos.js';
 import * as ADSB from './adsb.js';
+import * as REST from './rest.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -412,12 +413,12 @@ async function viewMapa() {
 }
 
 // ------------------------------------------------------------------ ESCALA
-const ESC_TABS = [['ferias', 'Férias'], ['folgas', 'Folgas'], ['assist', 'Assistências'], ['duty', 'Duty'], ['ftl', 'Limites'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['plan', 'Planeado'], ['fer', 'Feriados'], ['calc', 'Calculadora']];
+const ESC_TABS = [['ferias', 'Férias'], ['desc', 'Descanso'], ['folgas', 'Folgas'], ['assist', 'Assistências'], ['duty', 'Duty'], ['ftl', 'Limites'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['plan', 'Planeado'], ['fer', 'Feriados'], ['calc', 'Calculadora']];
 function viewEscala() {
   if (!M.hasData()) return emptyState();
   const tabs = `<div class="seg" style="padding-top:8px">${ESC_TABS.map(([k, l]) => `<button class="chip ${UI.esc === k ? 'on' : ''}" data-act="esc" data-id="${k}">${l}</button>`).join('')}</div>`;
   const noRoster = !S.roster.acts.length ? '<div class="banner"><span>Ainda não importou nenhuma escala (iCal ou XLS do PortalDOV).</span><button class="btn" data-act="import">Importar</button></div>' : '';
-  const f = { calc: escCalc, ferias: escFerias, folgas: escFolgas, ftl: escFtl, assist: escAssist, sim: escSim, med: escMed, form: escForm, duty: escDuty, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
+  const f = { desc: escDescanso, calc: escCalc, ferias: escFerias, folgas: escFolgas, ftl: escFtl, assist: escAssist, sim: escSim, med: escMed, form: escForm, duty: escDuty, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
   return banner() + tabs + noRoster + f();
 }
 function yearSel(cur) {
@@ -533,6 +534,67 @@ function escForm() {
     <p class="note">Horas calculadas pelos eventos da escala (eLearning, Ground Training${M.isInstructor() ? ', RIF' : ''}). O planeado não conta.</p>`)
     + card('Últimas', `<div class="kv">${data[ps.findIndex((p) => p.id === 'all')].map((d) => `<span>${d.label}</span><span>${d.last ? dmy(d.last) : '—'}</span>`).join('')}</div>`);
 }
+// ------------------------------------------------------------------ plano de descanso
+const RACT = {
+  bed: ['Deitar', 'sleep'], wake: ['Acordar', 'sleep'], nap: ['Sesta', 'nap'], napwake: ['Acordar da sesta', 'nap'], breakfast: ['Pequeno-almoço', 'meal'], lunch: ['Almoço', 'meal'], dinner: ['Jantar', 'meal'],
+  sport: ['Exercício', 'sport'], coffee: ['Último café', 'meal'], light: ['Procurar luz forte', 'light'], dark: ['Evitar luz forte', 'dark'], signon: ['Sign-on', 'duty'],
+};
+/** Hora no sítio onde se está (a que o telemóvel mostra lá), com o dia em palavras. */
+const rTime = (ms, code) => FTL.localStr(ms, code).slice(6);
+function rDay(ms, code, now) {
+  const x = FTL.localStr(ms, code).slice(0, 5), at = (n) => FTL.localStr(now + n * 864e5, code).slice(0, 5);
+  return x === at(0) ? 'hoje' : x === at(1) ? 'amanhã' : x;
+}
+const rIn = (ms, now) => (S.settings.refDate ? '' : `<span class="cd" data-at="${ms}">${REST.countdown(ms - now)}</span>`);
+function restNow(r, now) {
+  const all = REST.actions(r).filter((x) => x.at > now), bed = all.find((x) => x.kind === 'bed'), wake = all.find((x) => x.kind === 'wake');
+  const sleeping = REST.actions(r).find((x) => ['bed', 'nap'].includes(x.kind) && x.at <= now && x.end > now);
+  const inDuty = r.prev && r.prev.sMs <= now && r.prev.eMs > now;
+  const big = (l, x) => (x ? `<div class="kpi"><span>${l}</span><b>${rTime(x.at, r.loc)}</b><span>${rDay(x.at, r.loc, now)}</span>${S.settings.refDate ? '' : `<span class="in">faltam ${rIn(x.at, now)}</span>`}</div>` : '');
+  const tiles = [['Deitar', bed], ['Acordar', wake]].sort((x, y) => (x[1]?.at ?? Infinity) - (y[1]?.at ?? Infinity)).map(([l, x]) => big(l, x)).join('');
+  // tudo até ao fim das próximas 24 h; o Sign-on entra sempre
+  const list = all.filter((x) => x.at < now + 24 * 36e5 || x.kind === 'signon'); let day = '';
+  const rows = list.map((x) => {
+    const d = rDay(x.at, r.loc, now), h = d !== day ? `<li class="restday">${d}</li>` : ''; day = d;
+    const note = x.kind === 'coffee' ? 'depois desta hora, já não' : x.kind === 'signon' ? esc(restLegs(r)) : ['light', 'dark'].includes(x.kind) ? `até às ${rTime(x.end, r.loc)}` : '';
+    return `${h}<li class="rest ${RACT[x.kind][1]}"><i></i><b class="t">${rTime(x.at, r.loc)}</b><span>${RACT[x.kind][0]}${note ? `<small>${note}</small>` : ''}</span><span class="v">${rIn(x.at, now)}</span></li>`;
+  }).join('');
+  // a hora do telemóvel só é a do plano quando já se está lá
+  const phone = -new Date(now).getTimezoneOffset(), there = FTL.offset(M.tzOfAirport(r.loc) || 'Europe/Lisbon', now);
+  const where = phone === there ? 'Horas do telemóvel (hora local).' : `Horas locais de ${esc(r.loc || 'Lisboa')}: são as que o telemóvel mostra quando lá estiver.`;
+  return card('Próximas acções', `${sleeping ? `<p class="small"><b>Agora: ${sleeping.kind === 'nap' ? 'sesta' : 'dormir'}</b> até às ${rTime(sleeping.end, r.loc)}</p>` : inDuty ? `<p class="small"><b>Agora: em serviço</b> até às ${rTime(r.prev.eMs, r.loc)}</p>` : ''}
+    ${tiles ? `<div class="kpis restbig">${tiles}</div>` : ''}<p class="note">${where}</p><ul class="list">${rows}</ul>${restWarn(r)}`);
+}
+const restLegs = (r) => r.next.legs.map((l) => l.dep).concat(r.next.legs.slice(-1).map((l) => l.arr)).join('–') || r.next.code;
+const restWarn = (r) => (r.short ? '<p class="small warn">Cabem menos de 6 h de sono nas 24 h antes do Sign-on. Proteger este descanso e, se não estiver apto, reportar fadiga.</p>' : '')
+  + (r.awake > 960 ? `<p class="small warn">No fim do serviço estará acordado há ${REST.countdown(r.awake * 6e4)}.</p>` : '');
+function restLater(r, now) {
+  const d = r.next, v = REST.visible(r, now), nm = { sleep: 'Dormir', recovery: 'Sesta à chegada', nap: 'Sesta', light: 'Procurar luz forte', dark: 'Evitar luz forte' };
+  const cls = { recovery: 'nap' };
+  return `<details class="restlater"><summary><b>${wd(d.date)} ${dm(d.date).slice(0, 5)} · ${esc(restLegs(r))}</b><small>Sign-on ${rTime(d.sMs, r.loc)}${d.est ? ' (estimado)' : ''} · ${hm(r.sleep24) || '0:00'} de sono nas 24 h antes</small></summary>
+    ${r.mode === 'base' ? '<p class="small">Estadia curta: manter o ritmo de casa. As horas já estão na hora local.</p>' : r.mode === 'local' ? '<p class="small">Estadia de 48 h ou mais: passar para a noite local.</p>' : ''}
+    <ul class="list">${v.items.map((x) => `<li class="rest ${cls[x.type] || x.type}"><i></i><b class="t">${FTL.localStr(x.s, r.loc).slice(0, 5)}</b><span>${nm[x.type]}</span><span class="v">${rTime(x.s, r.loc)}–${rTime(x.e, r.loc)}</span></li>`).join('')}</ul>${v.hidden ? '<p class="note">Nos dias livres pelo meio: horário habitual.</p>' : ''}${restWarn(r)}</details>`;
+}
+function escDescanso() {
+  const st = S.settings, D = REST.DEFAULTS, now = REST.nowMs(); const pl = REST.plan(now);
+  const f = (k, l, type) => `<label class="f">${l}<input data-set="${k}" type="${type}" ${type === 'number' ? 'min="0" max="360" inputmode="numeric"' : ''} value="${esc(st[k] || D[k])}"></label>`;
+  const fold = (t, b) => `<section class="card"><details><summary><b>${t}</b></summary>${b}</details></section>`;
+  return (pl.length ? restNow(pl[0], now) + (pl.length > 1 ? card('Serviços seguintes', pl.slice(1).map((r) => restLater(r, now)).join('')) : '') : card('Descanso', '<p class="muted">Sem serviços planeados nos próximos 14 dias. Importe a escala para ver o plano.</p>'))
+    + fold('O meu sono', `<div class="grid2">${f('restBed', 'Hora habitual de deitar', 'time')}${f('restWake', 'Hora habitual de acordar', 'time')}
+      ${f('restHomeAfter', 'Em casa: do Sign-off à cama (min)', 'number')}${f('restHomeBefore', 'Em casa: de acordar ao Sign-on (min)', 'number')}
+      ${f('restAwayAfter', 'Fora: do Sign-off à cama (min)', 'number')}${f('restAwayBefore', 'Fora: de acordar ao Sign-on (min)', 'number')}</div>
+      <p class="note">O plano muda com estes valores. As assistências não entram no plano.</p>`)
+    + fold('Recomendações', `${REST.TIPS.map(([t, x]) => `<h3>${esc(t)}</h3><p class="small">${esc(x)}</p>`).join('')}<h3>Fontes</h3><p class="small">${REST.SOURCES.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('<br>')}</p>`)
+    + '<div class="pad"><p class="note disclaimer">⚠︎ Sugestão geral, feita a partir da escala e de fontes públicas. Não é aconselhamento médico e não substitui o OM-A nem o dever de não voar com fadiga.</p></div>';
+}
+/** Actualiza as contagens sem redesenhar; quando uma acção passa (ou se volta à app), redesenha. */
+function tickRest() {
+  const L = [...view.querySelectorAll('.cd[data-at]')]; if (!L.length || document.hidden) return;
+  const now = Date.now(); if (L.some((e) => +e.dataset.at <= now) && !view.contains(document.activeElement?.closest?.('input'))) return rerender();
+  for (const e of L) e.textContent = REST.countdown(+e.dataset.at - now);
+}
+setInterval(tickRest, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && view.querySelector('.cd[data-at]')) rerender(); });
 // ------------------------------------------------------------------ calculadora de PSV e repouso (AE PNT e OM-A cap. 7)
 function escCalc() {
   const C = UI.calc || {}; const v = (k, d) => esc(C[k] ?? d);
@@ -717,7 +779,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.19.2';
+const VERSION = '1.20.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
@@ -973,7 +1035,7 @@ document.addEventListener('change', async (ev) => {
     if (t.type === 'number') v = +v || 0;
     if (k === 'tags') v = [...new Set(v.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean))];
     S.settings[k] = v; S.settings._t = M.stamp(); await M.save('settings'); toast('Definição guardada', 1500);
-    if (['refDate', 'tags', 'watchAirports', 'watchMonths', 'watchEnabled', 'qual', 'base'].includes(k)) { M.invalidate(); rerender(); }
+    if (['refDate', 'tags', 'watchAirports', 'watchMonths', 'watchEnabled', 'qual', 'base'].includes(k) || k.startsWith('rest')) { M.invalidate(); rerender(); }
     return;
   }
   if (t.dataset.map) {
