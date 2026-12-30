@@ -535,50 +535,66 @@ function escForm() {
     + card('Últimas', `<div class="kv">${data[ps.findIndex((p) => p.id === 'all')].map((d) => `<span>${d.label}</span><span>${d.last ? dmy(d.last) : '—'}</span>`).join('')}</div>`);
 }
 // ------------------------------------------------------------------ plano de descanso
-const RTYPE = { sleep: 'Dormir', recovery: 'Sono de recuperação', nap: 'Sesta', light: 'Procurar luz forte', dark: 'Evitar luz forte' };
-const RMODE = {
-  home: 'Em casa: noites no horário habitual.',
-  same: 'Mesma hora de Lisboa, ou quase: horário habitual.',
-  base: 'Estadia curta (menos de 48 h): ficar na hora de Lisboa, no sono e nas refeições.',
-  local: 'Estadia de 48 h ou mais: passar para a noite local e usar a luz para acertar o relógio.',
+const RACT = {
+  bed: ['Deitar', 'sleep'], wake: ['Acordar', 'sleep'], nap: ['Sesta', 'nap'], napwake: ['Acordar da sesta', 'nap'], breakfast: ['Pequeno-almoço', 'meal'], lunch: ['Almoço', 'meal'], dinner: ['Jantar', 'meal'],
+  sport: ['Exercício', 'sport'], coffee: ['Último café', 'meal'], light: ['Procurar luz forte', 'light'], dark: ['Evitar luz forte', 'dark'], signon: ['Sign-on', 'duty'],
 };
-function restCard(r) {
-  const d = r.next, out = r.off !== FTL.offset('Europe/Lisbon', d.sMs);
-  const lt = (ms, code) => { const x = FTL.localStr(ms, code); return [x.slice(0, 5), x.slice(6)]; };
-  const span = (s, e, code) => { const [d1, t1] = lt(s, code), [, t2] = lt(e, code); return `${d1} ${t1}–${t2}`; };
-  const v = REST.visible(r); const legs = d.legs.map((l) => l.dep).concat(d.legs.slice(-1).map((l) => l.arr)).join('–');
-  const note = (x) => {
-    const n = [];
-    if (out) n.push(`Lisboa ${span(x.s, x.e, '')}`);
-    if (x.early) n.push('mais cedo do que o habitual, por causa do serviço seguinte');
-    if (x.late) n.push('começa depois do serviço');
-    if (x.type === 'recovery') n.push('curto, para não estragar a noite seguinte');
-    if (x.type === 'nap') n.push('reduz o tempo acordado durante o serviço');
-    if (x.type === 'light') n.push('sol, ou luz interior forte se for noite');
-    if (x.type === 'dark') n.push('óculos escuros, cortinas fechadas');
-    if (x.coffee) n.push(`última cafeína até às ${lt(x.coffee, r.loc)[1]}`);
-    return n.join(' · ');
-  };
-  const li = v.items.map((x) => `<li class="rest ${x.type}"><i></i><span><b>${RTYPE[x.type]}</b><small>${note(x)}</small></span><span class="v">${span(x.s, x.e, r.loc)}<small>${hm(Math.round((x.e - x.s) / 6e4))}</small></span></li>`).join('');
-  const acc = { B: 'hora de Lisboa', D: 'hora local', X: 'desconhecido' }[r.acc];
-  return card(`${wd(d.date)} ${dm(d.date)} · ${esc(legs || d.code)}`, `<p class="small muted">Sign-on ${lt(d.sMs, r.loc).join(' ')}${out ? ` (hora de ${esc(r.loc)}; Lisboa ${lt(d.sMs, '').join(' ')})` : ''}${d.est ? ', estimado' : ''}${r.stay != null && r.stay < 96 ? ` · ${hm(Math.round(r.stay * 60))} desde o fim do serviço anterior` : ''}</p>
-    <p class="small">${RMODE[r.mode]}</p>
-    ${li ? `<ul class="list">${li}</ul>` : '<p class="muted small">Já não há descanso a planear antes deste serviço.</p>'}
-    ${v.hidden ? '<p class="note">Nos dias livres pelo meio: horário habitual.</p>' : ''}
-    <div class="kv" style="margin-top:8px"><span>Sono nas 24 h antes do Sign-on</span><span class="${r.short ? 'warn' : ''}">${hm(r.sleep24) || '0:00'}</span>${r.awake != null ? `<span>Tempo acordado no fim do serviço</span><span class="${r.awake > 960 ? 'warn' : ''}">${hm(r.awake)}</span>` : ''}${acc ? `<span>Estado de aclimatização (OM-A)</span><span>${acc}</span>` : ''}</div>
-    ${r.short ? '<p class="small warn">Cabem menos de 6 h de sono antes deste serviço. Proteger este descanso e, se não estiver apto, reportar fadiga.</p>' : ''}`);
+/** Hora no sítio onde se está (a que o telemóvel mostra lá), com o dia em palavras. */
+const rTime = (ms, code) => FTL.localStr(ms, code).slice(6);
+function rDay(ms, code, now) {
+  const x = FTL.localStr(ms, code).slice(0, 5), at = (n) => FTL.localStr(now + n * 864e5, code).slice(0, 5);
+  return x === at(0) ? 'hoje' : x === at(1) ? 'amanhã' : x;
+}
+const rIn = (ms, now) => (S.settings.refDate ? '' : `<span class="cd" data-at="${ms}">${REST.countdown(ms - now)}</span>`);
+function restNow(r, now) {
+  const all = REST.actions(r).filter((x) => x.at > now), bed = all.find((x) => x.kind === 'bed'), wake = all.find((x) => x.kind === 'wake');
+  const sleeping = REST.actions(r).find((x) => ['bed', 'nap'].includes(x.kind) && x.at <= now && x.end > now);
+  const inDuty = r.prev && r.prev.sMs <= now && r.prev.eMs > now;
+  const big = (l, x) => (x ? `<div class="kpi"><span>${l}</span><b>${rTime(x.at, r.loc)}</b><span>${rDay(x.at, r.loc, now)}</span>${S.settings.refDate ? '' : `<span class="in">faltam ${rIn(x.at, now)}</span>`}</div>` : '');
+  const tiles = [['Deitar', bed], ['Acordar', wake]].sort((x, y) => (x[1]?.at ?? Infinity) - (y[1]?.at ?? Infinity)).map(([l, x]) => big(l, x)).join('');
+  // tudo até ao fim das próximas 24 h; o Sign-on entra sempre
+  const list = all.filter((x) => x.at < now + 24 * 36e5 || x.kind === 'signon'); let day = '';
+  const rows = list.map((x) => {
+    const d = rDay(x.at, r.loc, now), h = d !== day ? `<li class="restday">${d}</li>` : ''; day = d;
+    const note = x.kind === 'coffee' ? 'depois desta hora, já não' : x.kind === 'signon' ? esc(restLegs(r)) : ['light', 'dark'].includes(x.kind) ? `até às ${rTime(x.end, r.loc)}` : '';
+    return `${h}<li class="rest ${RACT[x.kind][1]}"><i></i><b class="t">${rTime(x.at, r.loc)}</b><span>${RACT[x.kind][0]}${note ? `<small>${note}</small>` : ''}</span><span class="v">${rIn(x.at, now)}</span></li>`;
+  }).join('');
+  // a hora do telemóvel só é a do plano quando já se está lá
+  const phone = -new Date(now).getTimezoneOffset(), there = FTL.offset(M.tzOfAirport(r.loc) || 'Europe/Lisbon', now);
+  const where = phone === there ? 'Horas do telemóvel (hora local).' : `Horas locais de ${esc(r.loc || 'Lisboa')}: são as que o telemóvel mostra quando lá estiver.`;
+  return card('Próximas acções', `${sleeping ? `<p class="small"><b>Agora: ${sleeping.kind === 'nap' ? 'sesta' : 'dormir'}</b> até às ${rTime(sleeping.end, r.loc)}</p>` : inDuty ? `<p class="small"><b>Agora: em serviço</b> até às ${rTime(r.prev.eMs, r.loc)}</p>` : ''}
+    ${tiles ? `<div class="kpis restbig">${tiles}</div>` : ''}<p class="note">${where}</p><ul class="list">${rows}</ul>${restWarn(r)}`);
+}
+const restLegs = (r) => r.next.legs.map((l) => l.dep).concat(r.next.legs.slice(-1).map((l) => l.arr)).join('–') || r.next.code;
+const restWarn = (r) => (r.short ? '<p class="small warn">Cabem menos de 6 h de sono nas 24 h antes do Sign-on. Proteger este descanso e, se não estiver apto, reportar fadiga.</p>' : '')
+  + (r.awake > 960 ? `<p class="small warn">No fim do serviço estará acordado há ${REST.countdown(r.awake * 6e4)}.</p>` : '');
+function restLater(r, now) {
+  const d = r.next, v = REST.visible(r, now), nm = { sleep: 'Dormir', recovery: 'Sesta à chegada', nap: 'Sesta', light: 'Procurar luz forte', dark: 'Evitar luz forte' };
+  const cls = { recovery: 'nap' };
+  return `<details class="restlater"><summary><b>${wd(d.date)} ${dm(d.date).slice(0, 5)} · ${esc(restLegs(r))}</b><small>Sign-on ${rTime(d.sMs, r.loc)}${d.est ? ' (estimado)' : ''} · ${hm(r.sleep24) || '0:00'} de sono nas 24 h antes</small></summary>
+    ${r.mode === 'base' ? '<p class="small">Estadia curta: manter o ritmo de casa. As horas já estão na hora local.</p>' : r.mode === 'local' ? '<p class="small">Estadia de 48 h ou mais: passar para a noite local.</p>' : ''}
+    <ul class="list">${v.items.map((x) => `<li class="rest ${cls[x.type] || x.type}"><i></i><b class="t">${FTL.localStr(x.s, r.loc).slice(0, 5)}</b><span>${nm[x.type]}</span><span class="v">${rTime(x.s, r.loc)}–${rTime(x.e, r.loc)}</span></li>`).join('')}</ul>${v.hidden ? '<p class="note">Nos dias livres pelo meio: horário habitual.</p>' : ''}${restWarn(r)}</details>`;
 }
 function escDescanso() {
-  const st = S.settings, D = REST.DEFAULTS; const pl = REST.plan();
+  const st = S.settings, D = REST.DEFAULTS, now = REST.nowMs(); const pl = REST.plan(now);
   const f = (k, l, type) => `<label class="f">${l}<input data-set="${k}" type="${type}" ${type === 'number' ? 'min="0" max="360" inputmode="numeric"' : ''} value="${esc(st[k] || D[k])}"></label>`;
-  return `<div class="pad"><p class="note disclaimer">⚠︎ Sugestão geral, feita a partir da escala e de fontes públicas. Não é aconselhamento médico e não substitui o OM-A nem o dever de não voar com fadiga.</p></div>`
-    + (pl.length ? pl.map(restCard).join('') : card('Descanso', '<p class="muted">Sem serviços planeados nos próximos 14 dias. Importe a escala para ver o plano.</p>'))
-    + card('O meu sono', `<div class="grid2">${f('restBed', 'Hora habitual de deitar', 'time')}${f('restWake', 'Hora habitual de acordar', 'time')}
+  const fold = (t, b) => `<section class="card"><details><summary><b>${t}</b></summary>${b}</details></section>`;
+  return (pl.length ? restNow(pl[0], now) + (pl.length > 1 ? card('Serviços seguintes', pl.slice(1).map((r) => restLater(r, now)).join('')) : '') : card('Descanso', '<p class="muted">Sem serviços planeados nos próximos 14 dias. Importe a escala para ver o plano.</p>'))
+    + fold('O meu sono', `<div class="grid2">${f('restBed', 'Hora habitual de deitar', 'time')}${f('restWake', 'Hora habitual de acordar', 'time')}
       ${f('restHomeAfter', 'Em casa: do Sign-off à cama (min)', 'number')}${f('restHomeBefore', 'Em casa: de acordar ao Sign-on (min)', 'number')}
       ${f('restAwayAfter', 'Fora: do Sign-off à cama (min)', 'number')}${f('restAwayBefore', 'Fora: de acordar ao Sign-on (min)', 'number')}</div>
       <p class="note">O plano muda com estes valores. As assistências não entram no plano.</p>`)
-    + card('Recomendações', `${REST.TIPS.map(([t, x]) => `<h3>${esc(t)}</h3><p class="small">${esc(x)}</p>`).join('')}<h3>Fontes</h3><p class="small">${REST.SOURCES.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('<br>')}</p>`);
+    + fold('Recomendações', `${REST.TIPS.map(([t, x]) => `<h3>${esc(t)}</h3><p class="small">${esc(x)}</p>`).join('')}<h3>Fontes</h3><p class="small">${REST.SOURCES.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('<br>')}</p>`)
+    + '<div class="pad"><p class="note disclaimer">⚠︎ Sugestão geral, feita a partir da escala e de fontes públicas. Não é aconselhamento médico e não substitui o OM-A nem o dever de não voar com fadiga.</p></div>';
 }
+/** Actualiza as contagens sem redesenhar; quando uma acção passa (ou se volta à app), redesenha. */
+function tickRest() {
+  const L = [...view.querySelectorAll('.cd[data-at]')]; if (!L.length || document.hidden) return;
+  const now = Date.now(); if (L.some((e) => +e.dataset.at <= now) && !view.contains(document.activeElement?.closest?.('input'))) return rerender();
+  for (const e of L) e.textContent = REST.countdown(+e.dataset.at - now);
+}
+setInterval(tickRest, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && view.querySelector('.cd[data-at]')) rerender(); });
 // ------------------------------------------------------------------ calculadora de PSV e repouso (AE PNT e OM-A cap. 7)
 function escCalc() {
   const C = UI.calc || {}; const v = (k, d) => esc(C[k] ?? d);

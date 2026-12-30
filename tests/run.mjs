@@ -313,6 +313,10 @@ assert.equal(M.typeGroup('C152'), 'C152');
   r = REST.restPeriod(out, back, 0, P);
   assert.equal(r.mode, 'base'); assert.deepEqual(of(r, 'sleep'), ['01-10T23:00/01-11T07:00']); assert.deepEqual(of(r, 'nap'), ['01-11T17:00/01-11T19:00']);
   assert.equal(of(r, 'light').length, 0); assert.equal(r.bodyAfter, 0);
+  // acções na estadia: por ordem, sem refeições nem exercício durante o sono, e o Sign-on no fim
+  let ac = REST.actions(r);
+  assert.deepEqual(ac.map((x) => `${x.kind} ${T(x.at).slice(6)}`), ['bed 23:00', 'wake 07:00', 'breakfast 07:30', 'lunch 12:30', 'sport 15:30', 'nap 17:00', 'napwake 19:00', 'dinner 20:00', 'signon 22:30']);
+  assert.deepEqual([REST.countdown(152 * 6e4), REST.countdown(632 * 6e4), REST.countdown(59e3), REST.countdown(0), REST.countdown(50 * 36e5)], ['2h32min', '10h32min', '1min', 'agora', '2 dias']);
   // regresso de um voo nocturno: sono curto de manhã e noite normal
   r = REST.restPeriod(back, D('2027-01-14T10:00', '2027-01-14T18:00', 'LIS', 'LIS', true), 0, P);
   assert.deepEqual(of(r, 'recovery'), ['01-12T08:00/01-12T11:00']); assert.equal(of(r, 'sleep')[0], '01-12T23:00/01-13T07:00');
@@ -329,6 +333,7 @@ assert.equal(M.typeGroup('C152'), 'C152');
     const p = D('2027-01-10T08:00', '2027-01-10T17:00', 'LIS', ap, true), n = { sMs: p.eMs + g * 36e5, eMs: p.eMs + (g + 9) * 36e5, legs: [{ dep: ap, arr: 'LIS' }], atBase: home };
     const q = REST.restPeriod(p, n, 0, P);
     for (const x of q.items) assert.ok(x.s >= p.eMs && x.e <= n.sMs && x.e > x.s, `${ap} ${g}`);
+    for (const x of REST.actions(q)) { assert.ok(x.at >= p.eMs && x.at <= n.sMs, `acção ${x.kind} ${ap} ${g}`); if (['breakfast', 'lunch', 'dinner', 'sport'].includes(x.kind)) assert.ok(q.sleeps.every((z) => x.end <= z.s || x.at >= z.e), `${x.kind} a dormir ${ap} ${g}`); }
     q.sleeps.forEach((x, i) => assert.ok(!i || x.s >= q.sleeps[i - 1].e, `sobreposição ${ap} ${g}`));
   }
 }

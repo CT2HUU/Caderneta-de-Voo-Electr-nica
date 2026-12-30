@@ -16,6 +16,7 @@ export const SOURCES = [
   ['Frontiers in Physiology 2019 (luz e relógio interno)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6684967'],
   ['Flight Safety Foundation, Controlled Rest', 'https://flightsafety.org/wp-content/uploads/2018/11/Controlled-Rest.pdf'],
   ['CAD 372, Hong Kong (gestão da fadiga)', 'https://www.cad.gov.hk/english/pdf/CAD372.pdf'],
+  ['Sports Medicine 2019 (exercício ao fim do dia e sono)', 'https://pubmed.ncbi.nlm.nih.gov/30374942/'],
   ['SKYbrary, fadiga e sono', 'https://skybrary.aero/sites/default/files/bookshelf/33069.pdf'],
 ];
 export const TIPS = [
@@ -24,6 +25,7 @@ export const TIPS = [
   ['Luz', 'É o que mais acerta o relógio. Para oeste, procurar luz forte nas 3 h antes do ponto mais baixo do ritmo (cerca de 3 h antes da hora habitual de acordar) e evitá-la nas 3 h seguintes. Para leste, ao contrário.'],
   ['Sono', 'A maioria dos adultos precisa de 7 a 9 h. Quarto escuro (cortina ou máscara), 18 a 20 °C e sem ruído. Duas noites seguidas sem despertador para recuperar de uma dívida de sono.'],
   ['Sesta', 'Antes de um serviço que acaba tarde ou passa a noite, uma sesta reduz o tempo acordado. A janela da tarde (15h–17h) é a mais fácil. Durante o dia, só para manter o alerta, bastam 20 a 30 min. Depois de acordar, contar com 20 a 30 min até estar bem desperto.'],
+  ['Refeições e exercício', 'As horas seguem o sono do plano: pequeno-almoço ao acordar, jantar cerca de 3 h antes de deitar. O exercício ajuda a manter o alerta; evitar o intenso na última hora antes de dormir.'],
   ['Cafeína', 'Demora cerca de 30 min a fazer efeito e dura horas: parar 6 h antes de dormir. Não substitui o sono.'],
   ['Álcool', 'Piora a qualidade do sono, mesmo quando ajuda a adormecer. Não serve como ajuda para dormir.'],
   ['Melatonina e medicamentos', 'A app não sugere doses. Falar antes com o médico aeronáutico (AME).'],
@@ -130,6 +132,38 @@ export function plan(now = nowMs(), days = 14) {
     prev = d;
   }
   return out;
+}
+const MEAL = 45 * MIN, near = (x, L, g) => L.some((o) => x.s < o.e + g && x.e > o.s - g);
+/** Acções com hora marcada de um período: deitar, acordar, sesta, refeições, exercício, último café, luz e Sign-on. */
+export function actions(r) {
+  const out = [], put = (kind, at, end = null) => out.push({ kind, at, end });
+  const main = r.sleeps.filter((x) => x.type !== 'nap'), start = r.prev ? r.prev.eMs : r.next.sMs - 36 * H;
+  for (const x of r.items) {
+    if (x.type === 'nap' || x.type === 'recovery') { put('nap', x.s, x.e); put('napwake', x.e); }
+    else if (x.type === 'sleep') { put('bed', x.s, x.e); put('wake', x.e); }
+    else put(x.type, x.s, x.e);
+    if (x.coffee && x.coffee > start && !near({ s: x.coffee, e: x.coffee }, r.sleeps, 0)) put('coffee', x.coffee);
+  }
+  // cada período acordado, do acordar (ou do fim do serviço) até deitar (ou ao Sign-on)
+  const from = [{ t: start, up: false }, ...main.map((x) => ({ t: x.e, up: true, rec: x.type === 'recovery' }))];
+  from.forEach((f, i) => {
+    const bed = main[i]?.s ?? null, lim = bed ?? r.next.sMs, busy = [...r.sleeps];
+    if (lim - f.t < 45 * MIN) return;
+    const meal = (kind, s) => { const x = { s, e: s + MEAL }; if (s >= f.t + 15 * MIN && x.e <= lim - 30 * MIN && !near(x, busy, 15 * MIN)) { busy.push(x); put(kind, s, x.e); } };
+    if (f.up && !f.rec) { meal('breakfast', f.t + 30 * MIN); meal('lunch', f.t + 5.5 * H); } else if (f.rec) meal('lunch', f.t + 1 * H);
+    if (bed) meal('dinner', bed - 3 * H); else if (lim - f.t > 14 * H) meal('dinner', f.t + 13 * H);
+    if (!f.up) return;
+    // exercício: um por dia, longe do Sign-on (3 h), de deitar (3 h) e das refeições
+    for (const h of [9.5, 8.5, 7.5, 3, 2]) { const x = { s: f.t + h * H, e: f.t + (h + 0.75) * H }; if (x.e <= lim - 3 * H && !near(x, busy, 30 * MIN)) { put('sport', x.s, x.e); break; } }
+  });
+  put('signon', r.next.sMs, r.next.eMs);
+  const rank = { napwake: 0, wake: 0, signon: 3 };
+  return out.sort((x, y) => x.at - y.at || (rank[x.kind] ?? 1) - (rank[y.kind] ?? 1));
+}
+/** 'agora', '32min', '2h05min', '3 dias'. */
+export function countdown(ms) {
+  const m = Math.ceil(ms / MIN); if (m <= 0) return 'agora';
+  return m >= 2880 ? `${Math.floor(m / 1440)} dias` : m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}min` : `${m}min`;
 }
 /** Numa folga longa só interessam a chegada e as duas últimas noites: o resto é "horário habitual". */
 export function visible(r, now = nowMs()) {
