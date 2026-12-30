@@ -77,7 +77,7 @@ function viewResumo() {
   const crew = M.crewRanking(p);
   const crewHTML = Object.entries(crew).map(([g, l]) => `<h3>${g}</h3>` + (l.length ? expandable('crew' + g, l.map((c, i) => `<li class="row"><span class="n">${i + 1}</span><span>${esc(c.name)} <small>${c.role} · último ${dmy(c.last)}</small></span><span class="v">${c.n}</span></li>`), 5) : '<p class="muted small">Sem dados da escala (iCal) neste período.</p>')).join('');
   const lt = M.lastTimes();
-  return `${banner()}${PED.resumoCard()}${periodChips()}
+  return `${banner()}${restLink()}${PED.resumoCard()}${periodChips()}
   ${card(`${p.label} <span class="muted small">${p.id === 'all' ? '' : 'desde ' + dmy(M.addDays(p.from, 1))}</span>`, `<div class="kpis">
     ${kpi(st.flights, 'voos' + (st.fromRoster ? ` <small>(${st.fromRoster} só escala)</small>` : ''))}${st.total || !st.estTotal ? kpi(hm(st.total), 'horas de voo' + (st.estTotal ? ` <small>(+~${hm(st.estTotal)} escala)</small>` : '')) : kpi('~' + hm(st.estTotal), 'horas planeadas (escala)')}
     ${kpi(st.ldg, 'aterragens' + (st.ldgN ? ` (${st.ldgN} noite)` : '') + (st.estOps ? ` <small>· ${st.estOps} estimadas</small>` : ''))}${kpi(st.fstdN ? `${st.fstdN} <small>· ${hm(st.fstdMins)}</small>` : '0', 'sessões FSTD')}</div>
@@ -145,7 +145,7 @@ function viewPlaneado(p, st) {
     return `<li class="row"><span class="n">${i + 1}</span><span><b>${esc(c)}</b> <small>${esc(A ? `${A.c} · ${A.n}` : '')} · ${esc(o.dep)} part. / ${esc(o.arr)} cheg.</small><div class="bar" style="width:${(100 * o.n / maxOps).toFixed(0)}%"></div></span><span class="v">${o.n}</span></li>`;
   });
   const crew = M.crewRanking(p);
-  return `${banner()}${periodChips()}
+  return `${banner()}${restLink()}${periodChips()}
   ${card(`Planeado <span class="muted small">depois de ${dmy(M.ref())}${ps.until ? ' até ' + dmy(ps.until) : ''}</span>`, `<div class="kpis">${kpi(st.flights, 'voos planeados')}${kpi(hm(st.total), 'horas planeadas*')}${kpi(ps.duties, 'serviços de voo')}${kpi(st.holidays.length, 'voos em feriado')}</div>
     <div class="kv" style="margin-top:12px"><span>Dias de férias</span><span>${ps.leave}</span><span>Folgas</span><span>${ps.off}</span><span>Assistências</span><span>${ps.standby}</span>
     <span>Simulador</span><span>${ps.sim}</span><span>Formação / RIF</span><span>${ps.training}</span><span>Exames médicos / medicina no trabalho</span><span>${ps.medical}</span>${ps.parental ? `<span>Licença parental</span><span>${ps.parental}</span>` : ''}</div>
@@ -196,7 +196,7 @@ function viewVoos() {
   const lim = UI.vlim || 150;
   let html = `${banner()}<div class="search"><input type="search" id="q" placeholder="Procurar (aeroporto, matrícula, tag, nome…)" value="${esc(UI.q || '')}"><button class="btn" data-act="addflight" title="Lançar voo manualmente">+ Voo</button></div>
   <div class="seg">${[['plan', 'Planeado'], ['all', 'Todos'], ['flt', 'Voos'], ['fstd', 'Simulador'], ['tags', 'Com tags/obs.'], ['hol', 'Feriados'], ['flags', 'Folga/férias/pedido'], ['esc', 'Só escala']].map(([k, l]) => `<button class="chip ${UI.vf === k ? 'on' : ''}" data-act="vf" data-id="${k}">${l}</button>`).join('')}</div>`;
-  if (plan) return html + planList(q);
+  if (plan) return html + restLink() + planList(q);
   let month = '';
   for (const i of list.slice(0, lim)) {
     const m = i.date.slice(0, 7);
@@ -557,13 +557,20 @@ function restNow(r, now) {
   const rows = list.map((x) => {
     const d = rDay(x.at, r.loc, now), h = d !== day ? `<li class="restday">${d}</li>` : ''; day = d;
     const note = x.kind === 'coffee' ? 'depois desta hora, já não' : x.kind === 'signon' ? esc(restLegs(r)) : ['light', 'dark'].includes(x.kind) ? `até às ${rTime(x.end, r.loc)}` : '';
-    return `${h}<li class="rest ${RACT[x.kind][1]}"><i></i><b class="t">${rTime(x.at, r.loc)}</b><span>${RACT[x.kind][0]}${note ? `<small>${note}</small>` : ''}</span><span class="v">${rIn(x.at, now)}</span></li>`;
+    return `${h}<li class="ract ${RACT[x.kind][1]}"><i></i><b class="t">${rTime(x.at, r.loc)}</b><span>${RACT[x.kind][0]}${note ? `<small>${note}</small>` : ''}</span><span class="v">${rIn(x.at, now)}</span></li>`;
   }).join('');
   // a hora do telemóvel só é a do plano quando já se está lá
   const phone = -new Date(now).getTimezoneOffset(), there = FTL.offset(M.tzOfAirport(r.loc) || 'Europe/Lisbon', now);
   const where = phone === there ? 'Horas do telemóvel (hora local).' : `Horas locais de ${esc(r.loc || 'Lisboa')}: são as que o telemóvel mostra quando lá estiver.`;
   return card('Próximas acções', `${sleeping ? `<p class="small"><b>Agora: ${sleeping.kind === 'nap' ? 'sesta' : 'dormir'}</b> até às ${rTime(sleeping.end, r.loc)}</p>` : inDuty ? `<p class="small"><b>Agora: em serviço</b> até às ${rTime(r.prev.eMs, r.loc)}</p>` : ''}
     ${tiles ? `<div class="kpis restbig">${tiles}</div>` : ''}<p class="note">${where}</p><ul class="list">${rows}</ul>${restWarn(r)}`);
+}
+/** Atalho para o plano, no Resumo e em Voos › Planeado. */
+function restLink() {
+  if (!M.hasData()) return '';
+  const now = REST.nowMs(), r = REST.plan(now)[0]; if (!r) return '';
+  const x = REST.actions(r).find((a) => a.at > now && ['bed', 'wake'].includes(a.kind));
+  return `<section class="card"><a class="restlink" href="#escala" data-act="esc" data-id="desc"><span><b>Plano de descanso</b><small>${x ? `${RACT[x.kind][0]} ${rDay(x.at, r.loc, now)} às ${rTime(x.at, r.loc)}${S.settings.refDate ? '' : ` · faltam ${rIn(x.at, now)}`}` : `Próximo Sign-on ${rDay(r.next.sMs, r.loc, now)} às ${rTime(r.next.sMs, r.loc)}`}</small></span><em>Ver ›</em></a></section>`;
 }
 const restLegs = (r) => r.next.legs.map((l) => l.dep).concat(r.next.legs.slice(-1).map((l) => l.arr)).join('–') || r.next.code;
 const restWarn = (r) => (r.short ? '<p class="small warn">Cabem menos de 6 h de sono nas 24 h antes do Sign-on. Proteger este descanso e, se não estiver apto, reportar fadiga.</p>' : '')
@@ -573,7 +580,7 @@ function restLater(r, now) {
   const cls = { recovery: 'nap' };
   return `<details class="restlater"><summary><b>${wd(d.date)} ${dm(d.date).slice(0, 5)} · ${esc(restLegs(r))}</b><small>Sign-on ${rTime(d.sMs, r.loc)}${d.est ? ' (estimado)' : ''} · ${hm(r.sleep24) || '0:00'} de sono nas 24 h antes</small></summary>
     ${r.mode === 'base' ? '<p class="small">Estadia curta: manter o ritmo de casa. As horas já estão na hora local.</p>' : r.mode === 'local' ? '<p class="small">Estadia de 48 h ou mais: passar para a noite local.</p>' : ''}
-    <ul class="list">${v.items.map((x) => `<li class="rest ${cls[x.type] || x.type}"><i></i><b class="t">${FTL.localStr(x.s, r.loc).slice(0, 5)}</b><span>${nm[x.type]}</span><span class="v">${rTime(x.s, r.loc)}–${rTime(x.e, r.loc)}</span></li>`).join('')}</ul>${v.hidden ? '<p class="note">Nos dias livres pelo meio: horário habitual.</p>' : ''}${restWarn(r)}</details>`;
+    <ul class="list">${v.items.map((x) => `<li class="ract ${cls[x.type] || x.type}"><i></i><b class="t">${FTL.localStr(x.s, r.loc).slice(0, 5)}</b><span>${nm[x.type]}</span><span class="v">${rTime(x.s, r.loc)}–${rTime(x.e, r.loc)}</span></li>`).join('')}</ul>${v.hidden ? '<p class="note">Nos dias livres pelo meio: horário habitual.</p>' : ''}${restWarn(r)}</details>`;
 }
 function escDescanso() {
   const st = S.settings, D = REST.DEFAULTS, now = REST.nowMs(); const pl = REST.plan(now);
@@ -779,7 +786,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.20.0';
+const VERSION = '1.20.1';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
