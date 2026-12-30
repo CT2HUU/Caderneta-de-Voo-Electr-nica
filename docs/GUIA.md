@@ -190,6 +190,10 @@ Tudo isto é indicativo, sobretudo enquanto as horas forem as da escala.
 
 **Teste das horas por ADS-B** (Mais, experimental): escolhe um voo recente e toca em *Testar*. A app procura o avião em fontes públicas de ADS-B (adsb.fi, airplanes.live, adsb.lol e OpenSky) e mostra o que cada uma devolve e as horas que se tiram dos dados (saída de calços, descolagem, aterragem, chegada a calços, em UTC). Só envia a matrícula e a data; nada é guardado nem muda a caderneta. *Copiar resultado* copia o relatório para o enviares. A conta OpenSky é opcional: carrega o `credentials.json` que o OpenSky descarrega (no teste ou em *Importar ficheiros*) ou cola o client id e o secret. A chave fica só no dispositivo (não vai na cópia de segurança).
 
+#### Descanso (plano para os próximos voos)
+
+Em *Escala › Descanso* há um plano para cada serviço dos próximos 14 dias: quando dormir, sesta antes de um voo que passa a noite, sono curto à chegada, luz a procurar ou a evitar e a hora da última cafeína. As horas são as do sítio onde estás, com a hora de Lisboa por baixo quando é diferente. Em estadias com menos de 48 h o plano fica na hora de Lisboa; com 48 h ou mais passa para a noite local. No fim de cada cartão vês o sono que cabe nas 24 h antes do Sign-on e quanto tempo estarás acordado no fim do serviço. As tuas horas habituais de sono e os tempos de deslocação mudam-se em *O meu sono*, no mesmo ecrã. É uma sugestão geral, com base em fontes públicas (indicadas no ecrã): não é aconselhamento médico e não substitui o OM-A. As assistências não entram no plano.
+
 ### Pedidos (upgrades e jumpseats)
 
 Os voos da escala (iCal ou PDF do planeamento) com os pedidos de **upgrade** e **jumpseat** dos colegas, e os pedidos que faz a outros comandantes.

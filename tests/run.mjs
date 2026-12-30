@@ -9,6 +9,7 @@ import * as PLAN from '../js/planparse.js';
 import * as TRANS from '../js/transparse.js';
 import * as PED from '../js/pedidos.js';
 import * as ADSB from '../js/adsb.js';
+import * as REST from '../js/rest.js';
 
 const ics = fs.readFileSync(new URL('./fixtures/escala_sintetica.ics', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('./fixtures/escala_sintetica.html', import.meta.url), 'utf8');
@@ -295,6 +296,41 @@ assert.equal(M.typeGroup('C152'), 'C152');
   assert.equal(Object.values(M.S.pedidos).find((r) => r.kind === 'rx').key, '2027-03-05|TP9999');
   assert.equal(Object.values(M.S.pedidos).find((r) => r.kind === 'tx').fn, 'TP100');
   M.S.roster = saveRoster; M.S.pedidos = savePed;
+}
+
+// plano de descanso (serviços inventados; janeiro: Lisboa = UTC, EWR = UTC-5, NRT = UTC+9)
+{
+  M.setTzLookup((c) => ({ EWR: 'America/New_York', NRT: 'Asia/Tokyo' })[c] || 'Europe/Lisbon');
+  const U = (s) => Date.parse(s + ':00Z'), T = (ms) => new Date(ms).toISOString().slice(5, 16), P = REST.prefs();
+  const D = (s, e, dep, arr, atBase) => ({ sMs: U(s), eMs: U(e), legs: [{ dep, arr }], atBase });
+  const of = (r, t) => r.items.filter((x) => x.type === t).map((x) => `${T(x.s)}/${T(x.e)}`);
+  // apresentação às 05:00 em casa: acordar às 03:30, deitar até 2 h mais cedo; a noite anterior adianta 1 h
+  let r = REST.restPeriod(D('2027-01-10T10:00', '2027-01-10T18:00', 'LIS', 'LIS', true), D('2027-01-12T05:00', '2027-01-12T11:00', 'LIS', 'LIS', true), 0, P);
+  assert.deepEqual(of(r, 'sleep'), ['01-10T22:00/01-11T06:00', '01-11T21:00/01-12T03:30']);
+  assert.equal(r.nap, null); assert.equal(r.short, false); assert.equal(T(r.sleeps[1].coffee), '01-11T15:00');
+  // EWR 24 h: sono na hora de Lisboa e sesta antes do voo nocturno; o relógio interno não muda
+  const out = D('2027-01-10T10:00', '2027-01-10T20:00', 'LIS', 'EWR', true), back = D('2027-01-11T22:30', '2027-01-12T06:30', 'EWR', 'LIS', false);
+  r = REST.restPeriod(out, back, 0, P);
+  assert.equal(r.mode, 'base'); assert.deepEqual(of(r, 'sleep'), ['01-10T23:00/01-11T07:00']); assert.deepEqual(of(r, 'nap'), ['01-11T17:00/01-11T19:00']);
+  assert.equal(of(r, 'light').length, 0); assert.equal(r.bodyAfter, 0);
+  // regresso de um voo nocturno: sono curto de manhã e noite normal
+  r = REST.restPeriod(back, D('2027-01-14T10:00', '2027-01-14T18:00', 'LIS', 'LIS', true), 0, P);
+  assert.deepEqual(of(r, 'recovery'), ['01-12T08:00/01-12T11:00']); assert.equal(of(r, 'sleep')[0], '01-12T23:00/01-13T07:00');
+  // 72 h em EWR: noite local, luz antes e escuro depois do mínimo do ritmo; relógio atrasa 1 h 30 por dia
+  r = REST.restPeriod(out, D('2027-01-13T20:00', '2027-01-14T04:00', 'EWR', 'LIS', false), 0, P);
+  assert.equal(r.mode, 'local'); assert.equal(of(r, 'sleep')[0], '01-11T04:00/01-11T12:00'); assert.equal(of(r, 'light')[0], '01-11T01:00/01-11T04:00'); assert.equal(r.bodyAfter, -270);
+  // para leste a ordem inverte-se
+  r = REST.restPeriod(D('2027-01-10T00:00', '2027-01-10T14:00', 'LIS', 'NRT', true), D('2027-01-14T14:00', '2027-01-15T04:00', 'NRT', 'LIS', false), 0, P);
+  assert.equal(r.bodyAfter, 240); assert.ok(r.items.some((x) => x.type === 'light' && T(x.s) === '01-11T04:00'), 'luz depois do mínimo');
+  // sem espaço para dormir: não inventa sono; nada se sobrepõe nem sai do período
+  r = REST.restPeriod(D('2027-01-10T10:00', '2027-01-10T18:00', 'LIS', 'LIS', true), D('2027-01-10T20:00', '2027-01-10T22:00', 'LIS', 'LIS', true), 0, P);
+  assert.equal(r.items.length, 0); assert.equal(r.short, true);
+  for (let g = 3; g < 100; g++) for (const [ap, home] of [['EWR', false], ['NRT', false], ['LIS', true]]) {
+    const p = D('2027-01-10T08:00', '2027-01-10T17:00', 'LIS', ap, true), n = { sMs: p.eMs + g * 36e5, eMs: p.eMs + (g + 9) * 36e5, legs: [{ dep: ap, arr: 'LIS' }], atBase: home };
+    const q = REST.restPeriod(p, n, 0, P);
+    for (const x of q.items) assert.ok(x.s >= p.eMs && x.e <= n.sMs && x.e > x.s, `${ap} ${g}`);
+    q.sleeps.forEach((x, i) => assert.ok(!i || x.s >= q.sleeps[i - 1].e, `sobreposição ${ap} ${g}`));
+  }
 }
 
 // privacidade: nenhum ficheiro do repositório pode ter dados de voo reais

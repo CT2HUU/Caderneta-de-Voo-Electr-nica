@@ -10,6 +10,7 @@ import { demoState } from './demo.js';
 import { recordKey, apt } from './parse.js';
 import * as PED from './pedidos.js';
 import * as ADSB from './adsb.js';
+import * as REST from './rest.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -412,12 +413,12 @@ async function viewMapa() {
 }
 
 // ------------------------------------------------------------------ ESCALA
-const ESC_TABS = [['ferias', 'Férias'], ['folgas', 'Folgas'], ['assist', 'Assistências'], ['duty', 'Duty'], ['ftl', 'Limites'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['plan', 'Planeado'], ['fer', 'Feriados'], ['calc', 'Calculadora']];
+const ESC_TABS = [['ferias', 'Férias'], ['desc', 'Descanso'], ['folgas', 'Folgas'], ['assist', 'Assistências'], ['duty', 'Duty'], ['ftl', 'Limites'], ['sim', 'Simulador'], ['med', 'Médicos'], ['form', 'Formação'], ['plan', 'Planeado'], ['fer', 'Feriados'], ['calc', 'Calculadora']];
 function viewEscala() {
   if (!M.hasData()) return emptyState();
   const tabs = `<div class="seg" style="padding-top:8px">${ESC_TABS.map(([k, l]) => `<button class="chip ${UI.esc === k ? 'on' : ''}" data-act="esc" data-id="${k}">${l}</button>`).join('')}</div>`;
   const noRoster = !S.roster.acts.length ? '<div class="banner"><span>Ainda não importou nenhuma escala (iCal ou XLS do PortalDOV).</span><button class="btn" data-act="import">Importar</button></div>' : '';
-  const f = { calc: escCalc, ferias: escFerias, folgas: escFolgas, ftl: escFtl, assist: escAssist, sim: escSim, med: escMed, form: escForm, duty: escDuty, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
+  const f = { desc: escDescanso, calc: escCalc, ferias: escFerias, folgas: escFolgas, ftl: escFtl, assist: escAssist, sim: escSim, med: escMed, form: escForm, duty: escDuty, plan: escPlan, fer: escFer }[UI.esc] || escFerias;
   return banner() + tabs + noRoster + f();
 }
 function yearSel(cur) {
@@ -532,6 +533,51 @@ function escForm() {
     ${rows.map((l, k) => `<tr><td>${l}</td>${data.map((d) => `<td>${hm(d[k].mins)}</td>`).join('')}</tr>`).join('')}</table></div>
     <p class="note">Horas calculadas pelos eventos da escala (eLearning, Ground Training${M.isInstructor() ? ', RIF' : ''}). O planeado não conta.</p>`)
     + card('Últimas', `<div class="kv">${data[ps.findIndex((p) => p.id === 'all')].map((d) => `<span>${d.label}</span><span>${d.last ? dmy(d.last) : '—'}</span>`).join('')}</div>`);
+}
+// ------------------------------------------------------------------ plano de descanso
+const RTYPE = { sleep: 'Dormir', recovery: 'Sono de recuperação', nap: 'Sesta', light: 'Procurar luz forte', dark: 'Evitar luz forte' };
+const RMODE = {
+  home: 'Em casa: noites no horário habitual.',
+  same: 'Mesma hora de Lisboa, ou quase: horário habitual.',
+  base: 'Estadia curta (menos de 48 h): ficar na hora de Lisboa, no sono e nas refeições.',
+  local: 'Estadia de 48 h ou mais: passar para a noite local e usar a luz para acertar o relógio.',
+};
+function restCard(r) {
+  const d = r.next, out = r.off !== FTL.offset('Europe/Lisbon', d.sMs);
+  const lt = (ms, code) => { const x = FTL.localStr(ms, code); return [x.slice(0, 5), x.slice(6)]; };
+  const span = (s, e, code) => { const [d1, t1] = lt(s, code), [, t2] = lt(e, code); return `${d1} ${t1}–${t2}`; };
+  const v = REST.visible(r); const legs = d.legs.map((l) => l.dep).concat(d.legs.slice(-1).map((l) => l.arr)).join('–');
+  const note = (x) => {
+    const n = [];
+    if (out) n.push(`Lisboa ${span(x.s, x.e, '')}`);
+    if (x.early) n.push('mais cedo do que o habitual, por causa do serviço seguinte');
+    if (x.late) n.push('começa depois do serviço');
+    if (x.type === 'recovery') n.push('curto, para não estragar a noite seguinte');
+    if (x.type === 'nap') n.push('reduz o tempo acordado durante o serviço');
+    if (x.type === 'light') n.push('sol, ou luz interior forte se for noite');
+    if (x.type === 'dark') n.push('óculos escuros, cortinas fechadas');
+    if (x.coffee) n.push(`última cafeína até às ${lt(x.coffee, r.loc)[1]}`);
+    return n.join(' · ');
+  };
+  const li = v.items.map((x) => `<li class="rest ${x.type}"><i></i><span><b>${RTYPE[x.type]}</b><small>${note(x)}</small></span><span class="v">${span(x.s, x.e, r.loc)}<small>${hm(Math.round((x.e - x.s) / 6e4))}</small></span></li>`).join('');
+  const acc = { B: 'hora de Lisboa', D: 'hora local', X: 'desconhecido' }[r.acc];
+  return card(`${wd(d.date)} ${dm(d.date)} · ${esc(legs || d.code)}`, `<p class="small muted">Sign-on ${lt(d.sMs, r.loc).join(' ')}${out ? ` (hora de ${esc(r.loc)}; Lisboa ${lt(d.sMs, '').join(' ')})` : ''}${d.est ? ', estimado' : ''}${r.stay != null && r.stay < 96 ? ` · ${hm(Math.round(r.stay * 60))} desde o fim do serviço anterior` : ''}</p>
+    <p class="small">${RMODE[r.mode]}</p>
+    ${li ? `<ul class="list">${li}</ul>` : '<p class="muted small">Já não há descanso a planear antes deste serviço.</p>'}
+    ${v.hidden ? '<p class="note">Nos dias livres pelo meio: horário habitual.</p>' : ''}
+    <div class="kv" style="margin-top:8px"><span>Sono nas 24 h antes do Sign-on</span><span class="${r.short ? 'warn' : ''}">${hm(r.sleep24) || '0:00'}</span>${r.awake != null ? `<span>Tempo acordado no fim do serviço</span><span class="${r.awake > 960 ? 'warn' : ''}">${hm(r.awake)}</span>` : ''}${acc ? `<span>Estado de aclimatização (OM-A)</span><span>${acc}</span>` : ''}</div>
+    ${r.short ? '<p class="small warn">Cabem menos de 6 h de sono antes deste serviço. Proteger este descanso e, se não estiver apto, reportar fadiga.</p>' : ''}`);
+}
+function escDescanso() {
+  const st = S.settings, D = REST.DEFAULTS; const pl = REST.plan();
+  const f = (k, l, type) => `<label class="f">${l}<input data-set="${k}" type="${type}" ${type === 'number' ? 'min="0" max="360" inputmode="numeric"' : ''} value="${esc(st[k] || D[k])}"></label>`;
+  return `<div class="pad"><p class="note disclaimer">⚠︎ Sugestão geral, feita a partir da escala e de fontes públicas. Não é aconselhamento médico e não substitui o OM-A nem o dever de não voar com fadiga.</p></div>`
+    + (pl.length ? pl.map(restCard).join('') : card('Descanso', '<p class="muted">Sem serviços planeados nos próximos 14 dias. Importe a escala para ver o plano.</p>'))
+    + card('O meu sono', `<div class="grid2">${f('restBed', 'Hora habitual de deitar', 'time')}${f('restWake', 'Hora habitual de acordar', 'time')}
+      ${f('restHomeAfter', 'Em casa: do Sign-off à cama (min)', 'number')}${f('restHomeBefore', 'Em casa: de acordar ao Sign-on (min)', 'number')}
+      ${f('restAwayAfter', 'Fora: do Sign-off à cama (min)', 'number')}${f('restAwayBefore', 'Fora: de acordar ao Sign-on (min)', 'number')}</div>
+      <p class="note">O plano muda com estes valores. As assistências não entram no plano.</p>`)
+    + card('Recomendações', `${REST.TIPS.map(([t, x]) => `<h3>${esc(t)}</h3><p class="small">${esc(x)}</p>`).join('')}<h3>Fontes</h3><p class="small">${REST.SOURCES.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join('<br>')}</p>`);
 }
 // ------------------------------------------------------------------ calculadora de PSV e repouso (AE PNT e OM-A cap. 7)
 function escCalc() {
@@ -717,7 +763,7 @@ async function viewMais() {
     <button class="btn" data-act="checkupdate">${UPD.latest && UPD.latest !== VERSION ? 'Actualizar agora' : 'Procurar actualização'}</button>
     <p class="note">Actualizar só troca o código da app. Os seus voos, escalas e definições ficam no dispositivo.</p></div>`;
 }
-const VERSION = '1.19.2';
+const VERSION = '1.20.0';
 // ---------- actualizações: version.json no servidor diz qual é a última versão publicada
 const UPD = { latest: '' };
 async function latestVersion() {
@@ -973,7 +1019,7 @@ document.addEventListener('change', async (ev) => {
     if (t.type === 'number') v = +v || 0;
     if (k === 'tags') v = [...new Set(v.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean))];
     S.settings[k] = v; S.settings._t = M.stamp(); await M.save('settings'); toast('Definição guardada', 1500);
-    if (['refDate', 'tags', 'watchAirports', 'watchMonths', 'watchEnabled', 'qual', 'base'].includes(k)) { M.invalidate(); rerender(); }
+    if (['refDate', 'tags', 'watchAirports', 'watchMonths', 'watchEnabled', 'qual', 'base'].includes(k) || k.startsWith('rest')) { M.invalidate(); rerender(); }
     return;
   }
   if (t.dataset.map) {
